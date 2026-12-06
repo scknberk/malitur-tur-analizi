@@ -2027,8 +2027,13 @@
       const info = await (await api('/api/mobile-info')).json();
       $('mobileQrBox').innerHTML = info.qrSvg || '';
       $('mobileUrlInput').value = info.url || '';
+      if ($('cloudQrBox')) {
+        $('cloudQrBox').innerHTML = info.cloudQrSvg || info.qrSvg || '';
+        $('cloudUrlInput').value = info.cloudUrl || info.url || 'https://malitur-tur-analizi.onrender.com';
+      }
       renderTunnelState(info.tunnel || {});
       if (info.isCloud) {
+        if ($('localTunnelBlock')) $('localTunnelBlock').hidden = true;
         $('btnStopTunnel').hidden = true;
         $('btnStartTunnel').hidden = true;
       }
@@ -2206,6 +2211,9 @@
     }
     $('btnCopyMobileUrl').addEventListener('click', () => copyInputVal('mobileUrlInput', 'Wi-Fi adresi kopyalandı.'));
     $('btnCopyTunnelUrl').addEventListener('click', () => copyInputVal('tunnelUrlInput', '4G/5G HTTPS adresi kopyalandı.'));
+    if ($('btnCopyCloudUrl')) {
+      $('btnCopyCloudUrl').addEventListener('click', () => copyInputVal('cloudUrlInput', '7/24 bulut adresi kopyalandı.'));
+    }
 
     document.querySelectorAll('[data-mtab]').forEach((btn) => {
       btn.addEventListener('click', () => setMobileTab(btn.dataset.mtab));

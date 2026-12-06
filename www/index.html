@@ -255,8 +255,22 @@
       <button id="btnCloseMobile" class="icon-btn" type="button" aria-label="Kapat">✕</button>
     </div>
     <div class="modal-body">
+      <!-- Permanent 24/7 Cloud URL (Works even when PC is OFF) -->
+      <div class="remote-block" id="cloudBlock" style="border-color:#f0c9cd;background:#fff6f7">
+        <div class="remote-block-head">
+          <strong>☁️ 7/24 Bulut Adresi (Bilgisayar Kapalıyken de Çalışır)</strong>
+          <span class="badge badge-good">7/24 Açık</span>
+        </div>
+        <p class="muted">Telefonunuzda bu adresi açıp <strong>"Ana Ekrana Ekle"</strong> deyin; bilgisayarınız kapalı olsa bile her yerden 4G/5G ile çalışır.</p>
+        <div id="cloudQrBox" class="qr-box">QR hazırlanıyor…</div>
+        <div class="mobile-url-row">
+          <input id="cloudUrlInput" readonly value="https://malitur-tur-analizi.onrender.com">
+          <button id="btnCopyCloudUrl" class="btn btn-primary" type="button">Kopyala</button>
+        </div>
+      </div>
+
       <!-- 4G / 5G Remote HTTPS Tunnel -->
-      <div class="remote-block">
+      <div class="remote-block" id="localTunnelBlock" style="margin-top:12px">
         <div class="remote-block-head">
           <strong>🌐 Dışarıdan Erişim (4G / 5G · HTTPS)</strong>
           <span id="tunnelBadge" class="badge badge-muted">Kapalı</span>

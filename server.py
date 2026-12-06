@@ -172,6 +172,8 @@ class AppHandler(BaseHTTPRequestHandler):
             url = f"http://{primary_ip}:{port}"
             all_urls = [f"http://{ip}:{port}" for ip in ips] or [f"http://127.0.0.1:{port}"]
             svg = qr_svg.make_qr_svg(url, module_px=6, quiet=3, dark="#6b0f1b", light="#ffffff")
+            cloud_url = "https://malitur-tur-analizi.onrender.com"
+            cloud_svg = qr_svg.make_qr_svg(cloud_url, module_px=5, quiet=3, dark="#6b0f1b", light="#ffffff")
             self._send_json(200, {
                 "port": port,
                 "isCloud": False,
@@ -180,6 +182,8 @@ class AppHandler(BaseHTTPRequestHandler):
                 "allUrls": all_urls,
                 "hasLan": bool(ips),
                 "qrSvg": svg,
+                "cloudUrl": cloud_url,
+                "cloudQrSvg": cloud_svg,
                 "tunnel": TUNNEL.status(),
             })
             return

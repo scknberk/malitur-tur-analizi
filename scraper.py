@@ -10,6 +10,7 @@ import concurrent.futures
 import datetime
 import html as html_mod
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -1517,9 +1518,12 @@ def discover_competitors(
             )[:8]
             collect(pool.map(scan, ranked_sm))
         if len(urls) < 2 and site in JS_RENDER_SITES:
-            # JS-rendered public catalog pages (Prontotour, Gezinomi): render top 2 catalog seeds
-            for js_url in [u for u in seed_urls if not u.endswith(".xml")][:2]:
-                dom = _render_public_js_dom(js_url, site, budget_ms=6000)
+            # JS-rendered public catalog pages (Prontotour, Gezinomi)
+            is_cloud = os.environ.get("MALITUR_CLOUD") == "1"
+            js_limit = 1 if is_cloud else 2
+            js_budget = 4500 if is_cloud else 6000
+            for js_url in [u for u in seed_urls if not u.endswith(".xml")][:js_limit]:
+                dom = _render_public_js_dom(js_url, site, budget_ms=js_budget)
                 if dom:
                     p = TourHTMLParser()
                     p.feed(dom)
