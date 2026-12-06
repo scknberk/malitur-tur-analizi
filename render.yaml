@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: malitur-tur-analizi
+    runtime: docker
+    region: frankfurt
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: TZ
+        value: Europe/Istanbul
+      - key: MALITUR_CLOUD
+        value: "1"
