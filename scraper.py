@@ -116,7 +116,7 @@ MONTH_ABBR = {
     "tem": 7, "agu": 8, "eyl": 9, "eki": 10, "kas": 11, "ara": 12,
 }
 MONTH_PATTERN = r"(\d{1,2})\s+(" + "|".join(MONTHS) + r")\s+(\d{4})"
-SHORT_MONTH_PATTERN = r"\b(\d{1,2})\s+(" + "|".join(MONTHS + list(MONTH_ABBR.keys())) + r")(?:\s+(\d{4}))?\b"
+SHORT_MONTH_PATTERN = r"(?<!\d)(\d{1,2})\s+(" + "|".join(MONTHS + list(MONTH_ABBR.keys())) + r")(?:\s+(\d{4}))?\b"
 
 CHALLENGE_MARKERS = (
     "just a moment",
@@ -1029,6 +1029,78 @@ def _pick_best_offer(offers: list[dict], target_date: str = "", target_currency:
     return pool[0]
 
 
+def _strip_related_sections(html_source: str) -> str:
+    """Strips 'Benzer Turlar / Önerilen Turlar / Diğer Turlar' footer carousels so other tours never pollute prices or dates."""
+    if not html_source or len(html_source) < 3000:
+        return html_source
+    # Only consider headings occurring after the first 20% of the document
+    min_pos = len(html_source) // 5
+    cut_pos = len(html_source)
+    for pat in (
+        r">\s*Benzer\s+Turlar\s*<",
+        r">\s*İlginizi\s+Çekebilecek\s+Turlar",
+        r">\s*Önerilen\s+Turlar\s*<",
+        r">\s*Diğer\s+Turlar\s*<",
+        r">\s*Benzer\s+Programlar\s*<",
+    ):
+        m = re.search(pat, html_source[min_pos:], re.I)
+        if m:
+            pos = min_pos + m.start()
+            if pos < cut_pos:
+                cut_pos = pos
+    return html_source[:cut_pos]
+
+
+def _extract_prontotour_main_offers(lines: list[str]) -> list[dict]:
+    """
+    Prontotour product pages display the selected departure period in a booking box:
+      'Tarih Seçimi 30 Aralık 2026 - 1 Ocak 2027' ... 'Yatak tercihleri...' ... '₺8.598,00' (2 adults / 1 room total)
+    or explicit 'Çift Kişilik Oda Kişi Başı' price.
+    """
+    offers: list[dict] = []
+    for i, line in enumerate(lines):
+        lf = fold_text(line)
+        if "tarih secimi" not in lf and "hareket tarihi" not in lf:
+            continue
+        dates = _find_all_dates_in_line(line)
+        if not dates and i + 1 < len(lines):
+            dates = _find_all_dates_in_line(lines[i + 1])
+        if not dates:
+            continue
+        # Search next 12 lines inside the booking box for the total or per-person price
+        block = " | ".join(lines[i : min(len(lines), i + 12)])
+        bf = fold_text(block)
+        is_room_box = ("kisi basi" not in bf) and (
+            "yatak tercih" in bf or "2 yetiskin" in bf or "1 oda" in bf or "oda musait" in bf
+        )
+        for m in re.finditer(r"(₺|€|\$)\s*(\d{1,3}(?:\.\d{3})+(?:,\s*\d{2})?|\d{2,6}(?:[.,]\s*\d{2})?)", block):
+            cur = _detect_currency(m.group(1), "TRY")
+            val = _parse_decimal(m.group(2))
+            if not val:
+                continue
+            if is_room_box:
+                pp = (val / Decimal(2)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                if _price_in_bounds(pp, cur):
+                    offers.append({
+                        "date": dates[0].isoformat(),
+                        "price": format(pp, ".2f"),
+                        "currency": cur,
+                        "priceBasis": "Prontotour 2 kişilik oda toplamı ÷ 2",
+                        "quoteEvidence": f"{dates[0].strftime('%d.%m.%Y')} · {val:.2f} {cur} ÷ 2 = {pp:.2f} {cur}",
+                    })
+                    break
+            elif _price_in_bounds(val, cur):
+                offers.append({
+                    "date": dates[0].isoformat(),
+                    "price": format(val.quantize(Decimal("0.01")), ".2f"),
+                    "currency": cur,
+                    "priceBasis": "Prontotour kişi başı fiyat",
+                    "quoteEvidence": f"{dates[0].strftime('%d.%m.%Y')} · {val:.2f} {cur}",
+                })
+                break
+    return offers
+
+
 def parse_tour_content(
     html_source: str,
     pasted_text: str,
@@ -1041,7 +1113,8 @@ def parse_tour_content(
     if pasted_text:
         body_raw = pasted_text
     else:
-        parser.feed(html_source)
+        clean_html = _strip_related_sections(html_source) if site in (1, 3, 5) else html_source
+        parser.feed(clean_html)
         body_raw = "".join(parser.parts)
 
     lines = [" ".join(s.split()) for s in body_raw.splitlines() if s.strip()]
@@ -1068,6 +1141,13 @@ def parse_tour_content(
         ssc_offers = _extract_ssc_pricelist_offers(html_source, target_date=target_date)
         if ssc_offers:
             raw_offers.extend(ssc_offers)
+            structured_exact = True
+
+    # 0c) Prontotour main booking box (after stripping Benzer Turlar!)
+    if site == 3 and not pasted_text:
+        p_offers = _extract_prontotour_main_offers(lines)
+        if p_offers:
+            raw_offers.extend(p_offers)
             structured_exact = True
 
     # 1) Structured HTML data-* room offers (TatilBudur 2 Kişilik Oda ÷ 2 -> exact per-person DBL!)
@@ -1111,6 +1191,10 @@ def parse_tour_content(
     # 3) Line-by-line & window pairing of departure dates + prices
     if not structured_exact:
         for i, line in enumerate(lines):
+            lf = fold_text(line)
+            # Ignore promotional deadline banners like "%50 İndirimli Erken Rezervasyonda Son Gün 14 Aralık!"
+            if any(b in lf for b in ("son gun", "erken rezervasyon", "kampanya", "indirimli", "gecerlidir", "son bul")):
+                continue
             line_dates = _find_all_dates_in_line(line)
             if not line_dates:
                 continue
@@ -1423,11 +1507,13 @@ def discover_competitors(
         p.feed(data)
         return True, False, [urljoin(u, a) for a in p.links if a]
 
+    q_fold = fold_text(query)
     seasonal_yilbasi = bool(re.search(r"-(?:12-(?:2[6-9]|3[01])|01-0[1-3])$", target_date or ""))
-    want_flight = fold_text(transport_hint) == "ucakli"
-    want_bus = fold_text(transport_hint) == "otobuslu"
-    m_nights = re.search(r"(\d{1,2})\s*gece", fold_text(nights_hint or extra_context))
+    want_flight = fold_text(transport_hint) == "ucakli" or bool(re.search(r"\b(?:ucakli|ucak|ucuslu)\b", q_fold))
+    want_bus = fold_text(transport_hint) == "otobuslu" or bool(re.search(r"\b(?:otobuslu|otobus)\b", q_fold))
+    m_nights = re.search(r"(\d{1,2})\s*gece", fold_text(nights_hint or query or extra_context))
     want_nights = m_nights.group(1) if m_nights else ""
+    req_city_in_query = _explicit_url_city(q_fold.replace(" ", "-"))
 
     def collect(results):
         nonlocal pages_ok, blocked_count
@@ -1472,23 +1558,39 @@ def discover_competitors(
                         continue
 
                 # Hard-filter competitor URLs that explicitly depart from a DIFFERENT city
-                req_city = fold_text(departure_city)
+                req_city = fold_text(departure_city) or req_city_in_query
+                url_city = _explicit_url_city(path_l)
                 if site > 0 and req_city:
-                    url_city = _explicit_url_city(path_l)
                     if url_city and url_city != req_city:
                         continue
 
-                score = direct_hits * 12 + alias_hits * 4
+                # Measure extra unrequested route cities before "turu" so exact route matches rank #1!
+                # e.g. query "ucakli van kars erzurum":
+                #   ucakli-van-kars-erzurum-turu (0 extra cities) BEATS ucakli-diyarbakir-bitlis-van-kars-erzurum-turu (2 extra cities)!
+                cut_idx = next((ix for ix, w in enumerate(items) if w in ("tur", "turu", "turlari")), len(items))
+                route_tokens = [w for w in items[:cut_idx] if len(w) > 2 and w not in STOP_WORDS and not w[0].isdigit()]
+                extra_route_words = [w for w in route_tokens if w not in terms]
+
+                score = direct_hits * 14 + alias_hits * 4
+                if direct_hits == len(terms) and len(extra_route_words) == 0:
+                    score += 18  # Exact route match!
+                else:
+                    score -= len(extra_route_words) * 4
+
                 if "turu" in items or "gece" in items:
                     score += 6
                 if req_city and req_city in items:
-                    score += 5
+                    score += 6
                 elif "istanbul" in items:
-                    score += 3
+                    score += 5
+                elif site == 0 and url_city and url_city != "istanbul":
+                    score -= 12  # For Malitur, prefer Istanbul departure unless user asked for another city
                 if want_flight and ("ucakli" in items or "ucuslu" in items):
-                    score += 5
+                    score += 8
+                if want_flight and "otobuslu" in items:
+                    score -= 6
                 if want_bus and "otobuslu" in items:
-                    score += 5
+                    score += 8
                 if want_bus and ("tren" in items or "ucakli" in items or "ucuslu" in items):
                     score -= 6
                 if want_nights:
@@ -1502,6 +1604,10 @@ def discover_competitors(
                     score += 8
                 if re.search(r"(?:kuruma|personele|ailem|banker|bayi)-ozel|-ozel-", path_l):
                     score -= 14
+                # Deprioritize seasonal specials (somestir/yilbasi) when user didn't ask for them
+                if not seasonal_yilbasi and not any(w in q_fold for w in ("somestir", "yilbasi", "bayram", "ozel")):
+                    if re.search(r"(?:somestir|yilbasi|bayram)-ozel", path_l):
+                        score -= 6
 
                 clean_url = sp._replace(query="", fragment="").geturl()
                 if score > urls.get(clean_url, -999):
@@ -1533,7 +1639,7 @@ def discover_competitors(
         if len(urls) < 2 and pages_ok == 0:
             collect(pool.map(scan, [root]))
 
-    ranked_links = sorted(urls, key=lambda u: (-urls[u], u))[:25]
+    ranked_links = sorted(urls, key=lambda u: (-urls[u], len(u), u))[:25]
     return {
         "links": ranked_links,
         "pages": pages_ok,
