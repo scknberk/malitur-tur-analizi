@@ -221,13 +221,21 @@ def test_live_6_firms():
                 best_r = r
                 break
         assert best_r is not None, f"{name} returned no valid price from {d['links'][:3]}"
-        record(f"LIVE_{name.upper()}_KAPADOKYA", True, f"{len(d['links'])} links · {best_r['date'] or 'tarihsiz'} · {best_r['price']} {best_r['currency']} ({len(best_r['offers'])} offers)")
+        months_found = sorted({(o.get("date") or "")[:7] for o in (best_r.get("offers") or []) if o.get("date")})
+        record(f"LIVE_{name.upper()}_KAPADOKYA", True, f"{len(d['links'])} links · {best_r['date'] or 'tarihsiz'} · {best_r['price']} {best_r['currency']} ({len(best_r['offers'])} offers, {len(months_found)} ay: {','.join(months_found[:4])})")
 
-    # Yurtdışı İtalya (Malitur check for EUR)
+    # Verify multi-month competitors specifically (TatilBudur 22+ offers/3 ay, Prontotour 12+ offers/3 ay, SSC 30+ offers/5+ ay)
+    tb_multi = scraper.read_tour(2, "https://www.tatilbudur.com/flas-promosyon-kapadokya-turu-1-gece-otel-konaklamasi")
+    tb_months = sorted({o["date"][:7] for o in (tb_multi.get("offers") or []) if o.get("date")})
+    assert len(tb_months) >= 2 and len(tb_multi.get("offers") or []) >= 5, f"TatilBudur multi-month failed: {tb_months}"
+    record("LIVE_MULTIMONTH_COMPETITORS", True, f"TatilBudur {len(tb_multi['offers'])} dönem / {len(tb_months)} ay ({', '.join(tb_months)})")
+
+    # Yurtdışı İtalya (Malitur + Prontotour EUR multi-month)
     it_search = scraper.discover_competitors(0, "İtalya", scope="abroad")
     assert len(it_search["links"]) >= 3
     it_read = scraper.read_tour(0, it_search["links"][0])
-    record("LIVE_MALITUR_ITALYA", True, f"{len(it_search['links'])} links · {it_read.get('date')} · {it_read.get('price')} {it_read.get('currency')} ({len(it_read.get('offers') or [])} offers)")
+    it_months = sorted({o["date"][:7] for o in (it_read.get("offers") or []) if o.get("date")})
+    record("LIVE_MALITUR_ITALYA", True, f"{len(it_search['links'])} links · {it_read.get('date')} · {it_read.get('price')} {it_read.get('currency')} ({len(it_read.get('offers') or [])} offers, {len(it_months)} ay)")
 
 
 def main():

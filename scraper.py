@@ -252,14 +252,52 @@ def fetch_url(url: str, site: int, timeout: int = 10, allow_js_render: bool = Fa
     blocked = False
     error_msg = ""
 
-    # 1) Try curl_cffi (Chrome TLS stack) first if installed (skip for TatilBudur where standard urllib gets HTTP 200 cleanly)
-    if cffi_requests is not None and site != 2:
+    # 1) Fast standard urllib first (avoids curl_cffi IPv6/TLS timeouts on TR hosts; HTTP 200 in ~0.5s across all 6 sites)
+    class SafeRedirect(HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, hdrs, newurl):
+            if not is_official_url(newurl, site):
+                raise ValueError("Yönlendirme resmi alan adının dışına çıkıyor.")
+            return super().redirect_request(req, fp, code, msg, hdrs, newurl)
+
+    urllib_headers = dict(headers)
+    if site == 2:
+        urllib_headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MaliturAnaliz/2.1"
+    try:
+        req = Request(url, headers=urllib_headers)
+        with build_opener(SafeRedirect()).open(req, timeout=timeout) as res:
+            status_code = getattr(res, "status", 200)
+            final_url = res.geturl()
+            data = res.read(8_000_001)
+            if len(data) > 8_000_000:
+                return {"ok": False, "blocked": False, "status": status_code, "error": "Sayfa boyutu çok büyük."}
+            charset = res.headers.get_content_charset() or "utf-8"
+            html_text = data.decode(charset, errors="replace")
+            if _is_challenge_html(html_text):
+                blocked = True
+                html_text = ""
+                error_msg = "Site doğrulama/bot koruması gösteriyor. 'Kaynağı Aç' ile açıp metni yapıştırabilirsiniz."
+            else:
+                blocked = False
+                error_msg = ""
+    except HTTPError as err:
+        status_code = err.code
+        blocked = err.code in (401, 403, 410, 429, 503)
+        error_msg = (
+            f"Site erişim kısıtı uyguluyor (HTTP {err.code}). 'Kaynağı Aç' ile bakıp metni yapıştırabilirsiniz."
+            if blocked
+            else f"Sayfa bulunamadı (HTTP {err.code})."
+        )
+    except Exception as exc:
+        error_msg = f"Bağlantı hatası: {str(exc)[:110]}"
+
+    # 2) Fallback to curl_cffi (Chrome TLS stack) ONLY when urllib was blocked or had connection error (never for TatilBudur)
+    if not html_text and cffi_requests is not None and site != 2 and (blocked or status_code == 0):
         try:
             resp = cffi_requests.get(
                 url,
                 headers=headers,
                 impersonate="chrome124",
-                timeout=timeout,
+                timeout=min(timeout, 8),
                 allow_redirects=True,
             )
             status_code = resp.status_code
@@ -280,47 +318,12 @@ def fetch_url(url: str, site: int, timeout: int = 10, allow_js_render: bool = Fa
                     blocked = True
                     html_text = ""
                     error_msg = "Site doğrulama/bot koruması gösteriyor. 'Kaynağı Aç' ile açıp metni yapıştırabilirsiniz."
-        except Exception as exc:
-            error_msg = f"Bağlantı hatası: {str(exc)[:110]}"
-
-    # 2) Standard urllib (primary for TatilBudur, fallback if curl_cffi failed or got non-200)
-    if not html_text and (site == 2 or status_code in (0, 403)):
-        class SafeRedirect(HTTPRedirectHandler):
-            def redirect_request(self, req, fp, code, msg, hdrs, newurl):
-                if not is_official_url(newurl, site):
-                    raise ValueError("Yönlendirme resmi alan adının dışına çıkıyor.")
-                return super().redirect_request(req, fp, code, msg, hdrs, newurl)
-
-        urllib_headers = dict(headers)
-        if site == 2:
-            urllib_headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) MaliturAnaliz/2.1"
-        try:
-            req = Request(url, headers=urllib_headers)
-            with build_opener(SafeRedirect()).open(req, timeout=timeout) as res:
-                status_code = getattr(res, "status", 200)
-                final_url = res.geturl()
-                data = res.read(8_000_001)
-                if len(data) > 8_000_000:
-                    return {"ok": False, "blocked": False, "status": status_code, "error": "Sayfa boyutu çok büyük."}
-                charset = res.headers.get_content_charset() or "utf-8"
-                html_text = data.decode(charset, errors="replace")
-                if _is_challenge_html(html_text):
-                    blocked = True
-                    html_text = ""
-                    error_msg = "Site doğrulama/bot koruması gösteriyor. 'Kaynağı Aç' ile açıp metni yapıştırabilirsiniz."
                 else:
                     blocked = False
                     error_msg = ""
-        except HTTPError as err:
-            status_code = err.code
-            blocked = err.code in (401, 403, 410, 429, 503)
-            error_msg = (
-                f"Site erişim kısıtı uyguluyor (HTTP {err.code}). 'Kaynağı Aç' ile bakıp metni yapıştırabilirsiniz."
-                if blocked
-                else f"Sayfa bulunamadı (HTTP {err.code})."
-            )
         except Exception as exc:
-            error_msg = f"Bağlantı hatası: {str(exc)[:110]}"
+            if not error_msg:
+                error_msg = f"Bağlantı hatası: {str(exc)[:110]}"
 
     if not html_text:
         return {"ok": False, "blocked": blocked, "status": status_code, "error": error_msg or "Sayfa okunamadı."}
@@ -521,8 +524,8 @@ def _price_in_bounds(val: Decimal, currency: str) -> bool:
 
 def _parse_date_any(text: str) -> datetime.date | None:
     s = (text or "").strip()
-    # ISO yyyy-mm-dd
-    m = re.search(r"\b(202\d)-(\d{2})-(\d{2})\b", s)
+    # ISO yyyy-mm-dd (also matches ISO timestamps like 2027-01-23T00:00:00)
+    m = re.search(r"(?<!\d)(202\d)-(\d{2})-(\d{2})(?!\d)", s)
     if m:
         try:
             return datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
@@ -863,49 +866,62 @@ def _extract_ssc_pricelist_offers(html_source: str, target_date: str = "") -> li
     """
     SSC Tur product pages expose tour ID via data-tid="43" / /tours/pricelist/43.
     The pricelist endpoint returns an HTML table with exact dates (<tr class="fggs fgYYYY-MM-DD">)
-    and exact '2 Kişilik Odada Kişi Başı' prices — completely avoiding credit-card installment noise.
+    and exact '2 Kişilik Odada Kişi Başı' prices — plus <option value="YYYY-MM"> for every upcoming month.
+    Fetches ALL upcoming months concurrently so full multi-month schedules are extracted.
     """
     if not html_source:
         return []
     offers: list[dict] = []
+
+    def _parse_pl_rows(pl_html: str) -> list[dict]:
+        rows: list[dict] = []
+        for tr_m in re.finditer(r"""<tr[^>]*class=["'][^"']*\bfg(\d{4}-\d{2}-\d{2})\b[^"']*["'][^>]*>(.*?)</tr>""", pl_html, re.I | re.S):
+            iso_dt = tr_m.group(1)
+            tds = re.findall(r"<td[^>]*>(.*?)</td>", tr_m.group(2), re.I | re.S)
+            if len(tds) < 3:
+                continue
+            dbl_txt = _visible_text_quick(tds[2])
+            cur = _detect_currency(dbl_txt, "TRY")
+            val = _parse_decimal(dbl_txt)
+            if val and _price_in_bounds(val, cur):
+                rows.append({
+                    "date": iso_dt,
+                    "price": format(val.quantize(Decimal("0.01")), ".2f"),
+                    "currency": cur,
+                    "priceBasis": "SSC Tur 2 Kişilik Odada Kişi Başı",
+                    "quoteEvidence": f"{iso_dt} · 2 Kişilik Odada Kişi Başı · {dbl_txt}",
+                })
+        return rows
+
     m_tid = re.search(r"""(?:data-tid=["'](\d+)["']|/tours/pricelist/(\d+))""", html_source, re.I)
     if m_tid:
         tid = m_tid.group(1) or m_tid.group(2)
         base_pl = f"https://www.ssc.com.tr/tours/pricelist/{tid}"
-        months_to_fetch = [""]
-        if target_date and re.fullmatch(r"\d{4}-\d{2}-\d{2}", target_date):
-            months_to_fetch.append(target_date[:7])
-        seen_months: set[str] = set()
-        for mon in months_to_fetch:
-            if mon in seen_months:
-                continue
-            seen_months.add(mon)
-            pl_url = f"{base_pl}?p={mon}" if mon else base_pl
-            fetched = fetch_url(pl_url, 4, timeout=8, allow_js_render=False)
-            if not fetched.get("ok"):
-                continue
-            pl_html = fetched["html"]
-            # If first call and no target_date, also fetch next available month option if present
-            if not mon and len(months_to_fetch) == 1:
-                opts = re.findall(r"""<option[^>]*value=["'](\d{4}-\d{2})["']""", pl_html, re.I)
-                if len(opts) >= 2 and opts[1] not in seen_months:
-                    months_to_fetch.append(opts[1])
-            for tr_m in re.finditer(r"""<tr[^>]*class=["'][^"']*\bfg(\d{4}-\d{2}-\d{2})\b[^"']*["'][^>]*>(.*?)</tr>""", pl_html, re.I | re.S):
-                iso_dt = tr_m.group(1)
-                tds = re.findall(r"<td[^>]*>(.*?)</td>", tr_m.group(2), re.I | re.S)
-                if len(tds) < 3:
-                    continue
-                dbl_txt = _visible_text_quick(tds[2])
-                cur = _detect_currency(dbl_txt, "TRY")
-                val = _parse_decimal(dbl_txt)
-                if val and _price_in_bounds(val, cur):
-                    offers.append({
-                        "date": iso_dt,
-                        "price": format(val.quantize(Decimal("0.01")), ".2f"),
-                        "currency": cur,
-                        "priceBasis": "SSC Tur 2 Kişilik Odada Kişi Başı",
-                        "quoteEvidence": f"{iso_dt} · 2 Kişilik Odada Kişi Başı · {dbl_txt}",
-                    })
+        first = fetch_url(base_pl, 4, timeout=8, allow_js_render=False)
+        if first.get("ok"):
+            first_html = first["html"]
+            first_rows = _parse_pl_rows(first_html)
+            offers.extend(first_rows)
+            first_months = {r["date"][:7] for r in first_rows if r.get("date")}
+            cur_ym = datetime.date.today().isoformat()[:7]
+            opts = re.findall(r"""<option[^>]*value=["'](\d{4}-\d{2})["']""", first_html, re.I)
+            extra_months: list[str] = []
+            for m_opt in opts:
+                if m_opt >= cur_ym and m_opt not in first_months and m_opt not in extra_months:
+                    extra_months.append(m_opt)
+            if target_date and re.fullmatch(r"\d{4}-\d{2}-\d{2}", target_date):
+                t_ym = target_date[:7]
+                if t_ym >= cur_ym and t_ym not in first_months and t_ym not in extra_months:
+                    extra_months.insert(0, t_ym)
+            extra_months = extra_months[:11]
+            if extra_months:
+                def _fetch_mon(mon: str) -> list[dict]:
+                    f_m = fetch_url(f"{base_pl}?p={mon}", 4, timeout=8, allow_js_render=False)
+                    return _parse_pl_rows(f_m["html"]) if f_m.get("ok") else []
+
+                with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+                    for mon_rows in ex.map(_fetch_mon, extra_months):
+                        offers.extend(mon_rows)
     # Fallback to exact header starting price <span class="showPrice">4.195</span><span id="pro_price_cur">TL</span>
     if not offers:
         m_sp = re.search(
@@ -924,6 +940,155 @@ def _extract_ssc_pricelist_offers(html_source: str, target_date: str = "") -> li
                     "priceBasis": "SSC Tur en düşük kişi başı fiyatı",
                     "quoteEvidence": f"en düşük kişi başı · {m_sp.group(1).strip()} {m_sp.group(2).strip()}",
                 })
+    return offers
+
+
+def _extract_tatilbudur_session_offers(html_source: str) -> list[dict]:
+    """
+    TatilBudur tour detail pages embed ALL upcoming departure periods across all months inside:
+      <select name="sessionList" id="sessionListSelect">
+        <option value="<hash>--DDMMYYYY-DDMMYYYY"> ... <b>4.099,99 TL</b> ...</option>
+      </select>
+    The embedded price is TatilBudur's exact per-person DBL starting price (= 2-person room ÷ 2).
+    """
+    if not html_source:
+        return []
+    m_sel = re.search(
+        r"""<select[^>]*(?:id=["']sessionListSelect["']|name=["']sessionList["'])[^>]*>(.*?)</select>""",
+        html_source,
+        re.I | re.S,
+    )
+    if not m_sel:
+        return []
+    offers: list[dict] = []
+    for opt_m in re.finditer(r"""<option[^>]*value=["']([^"']+)["'][^>]*>(.*?)</option>""", m_sel.group(1), re.I | re.S):
+        val_attr = opt_m.group(1).strip()
+        inner = opt_m.group(2)
+        dt: datetime.date | None = None
+        m_dt = re.search(r"--(\d{2})(\d{2})(\d{4})-", val_attr)
+        if m_dt:
+            try:
+                dt = datetime.date(int(m_dt.group(3)), int(m_dt.group(2)), int(m_dt.group(1)))
+            except ValueError:
+                dt = None
+        inner_txt = _visible_text_quick(inner)
+        if not dt:
+            found_dts = _find_all_dates_in_line(inner_txt)
+            dt = found_dts[0] if found_dts else None
+        if not dt:
+            continue
+        m_b = re.search(r"<b[^>]*>([^<]+)</b>", inner, re.I)
+        price_src = html_mod.unescape(m_b.group(1)).strip() if m_b else inner_txt
+        parsed = _find_all_prices_in_text(price_src) or _find_all_prices_in_text(inner_txt)
+        if parsed:
+            val, cur, _ = min(parsed, key=lambda x: x[0])
+            offers.append({
+                "date": dt.isoformat(),
+                "price": format(val, ".2f"),
+                "currency": cur,
+                "priceBasis": "TatilBudur kişi başı dönem fiyatı",
+                "quoteEvidence": f"{dt.strftime('%d.%m.%Y')} · {price_src}",
+            })
+    return offers
+
+
+def _extract_jolly_all_offers(html_source: str, url: str) -> list[dict]:
+    """
+    Jolly Tur product pages dynamically load their complete 'Fiyatlar & Tarihler' table across
+    all departure dates & months via POST /Tour/GetReservationCompletePartial.
+    Extracts every departure date's exact 'İki Kişilik Oda Kişi Başı' price (both Domestic & Abroad).
+    """
+    if not html_source:
+        return []
+    m_pk = re.search(r"""id=["'](?:packageKey|hdnTourPackageId)["'][^>]*value=["'](\d+)["']""", html_source, re.I)
+    if not m_pk:
+        return []
+    pkg_key = m_pk.group(1)
+    m_tt = re.search(r"""id=["'](?:tourType|hdnTourType)["'][^>]*value=["']([^"']+)["']""", html_source, re.I)
+    tour_type = m_tt.group(1).strip() if m_tt else "DomesticTour"
+    m_ut = re.search(r"""id=["']urlType["'][^>]*value=["']([^"']+)["']""", html_source, re.I)
+    url_type = m_ut.group(1).strip() if m_ut else tour_type
+
+    payload = {
+        "tourType": tour_type,
+        "packageKey": pkg_key,
+        "roomInfo": "2",
+        "urlActionType": "Product",
+        "urlType": url_type,
+    }
+    ep = "https://www.jollytur.com/Tour/GetReservationCompletePartial"
+    req_headers = {
+        "User-Agent": USER_AGENT,
+        "X-Requested-With": "XMLHttpRequest",
+        "Referer": url,
+        "Origin": "https://www.jollytur.com",
+        "Accept": "application/json, text/javascript, */*; q=0.01",
+        "Accept-Language": "tr-TR,tr;q=0.9",
+    }
+    raw_json = None
+    try:
+        from urllib.parse import urlencode
+        data_bytes = urlencode(payload).encode("utf-8")
+        req = Request(ep, data=data_bytes, headers={**req_headers, "Content-Type": "application/x-www-form-urlencoded"})
+        with build_opener().open(req, timeout=10) as res:
+            raw_json = json.loads(res.read(4_000_000).decode("utf-8", errors="replace"))
+    except Exception:
+        raw_json = None
+    if raw_json is None and cffi_requests is not None:
+        try:
+            r = cffi_requests.post(ep, data=payload, headers=req_headers, impersonate="chrome124", timeout=8)
+            if r.status_code == 200 and r.text:
+                raw_json = r.json()
+        except Exception:
+            raw_json = None
+
+    if not isinstance(raw_json, dict):
+        return []
+    pc_html = html_mod.unescape(raw_json.get("pricesContainerHtml") or "")
+    if not pc_html:
+        return []
+
+    # Strip SVGs and parse into clean text lines
+    pc_clean = re.sub(r"<svg[^>]*>.*?</svg>", " ", pc_html, flags=re.I | re.S)
+    blocks = re.split(r"Tur\s+(?:Hareket|Çıkış)\s+Tarihi\s*:", pc_clean, flags=re.I)
+    offers: list[dict] = []
+    price_re = re.compile(r"(\d{1,3}(?:\.\d{3})+(?:,\d{2})?|\d{2,6}(?:[.,]\d{2})?)\s*(TL\b|TRY\b|₺|EUR\b|€|USD\b|\$|GBP\b|£)", re.I)
+
+    for block in blocks[1:]:
+        # First visible chunk holds the departure date (e.g. "11 Aralık 2026 (Kesin Hareketli)")
+        head_txt = _visible_text_quick(block[:450])
+        dts = _find_all_dates_in_line(head_txt)
+        if not dts:
+            continue
+        dep_dt = dts[0]
+        # Each hotel row in Jolly's price table lists: [DBL per-person, Single, Extra bed, Infant, Child1, Child2]
+        # Split on "Rezervasyon Yap" or row containers so we grab ONLY column 1 (İki Kişilik Oda Kişi Başı) of each option!
+        row_chunks = re.split(r"Rezervasyon\s+Yap", block, flags=re.I)
+        best_row_offer: tuple[Decimal, str, str] | None = None
+        for rchunk in row_chunks:
+            rtxt = _visible_text_quick(rchunk)
+            if not rtxt or len(rtxt) < 10:
+                continue
+            # Drop header row text up to "2.Çocuk" / "Yaş" if present in first chunk
+            m_hdr = re.search(r"(?:2\.?\s*Çocuk[^0-9]*[\d,\s\-]+Yaş|Tek\s+Kişilik\s+Oda)", rtxt, re.I)
+            search_part = rtxt[m_hdr.end():] if (m_hdr and rchunk is row_chunks[0]) else rtxt
+            # Find the FIRST valid price in this hotel option row (= İki Kişilik Oda Kişi Başı!)
+            for pm in price_re.finditer(search_part):
+                cur = _detect_currency(pm.group(2), "TRY")
+                val = _parse_decimal(pm.group(1))
+                if val and _price_in_bounds(val, cur):
+                    if best_row_offer is None or val < best_row_offer[0]:
+                        best_row_offer = (val.quantize(Decimal("0.01")), cur, f"{pm.group(1)} {pm.group(2)}")
+                    break
+        if best_row_offer:
+            val, cur, raw_p = best_row_offer
+            offers.append({
+                "date": dep_dt.isoformat(),
+                "price": format(val, ".2f"),
+                "currency": cur,
+                "priceBasis": "Jolly Tur İki Kişilik Oda Kişi Başı",
+                "quoteEvidence": f"{dep_dt.strftime('%d.%m.%Y')} · İki Kişilik Oda Kişi Başı · {raw_p}",
+            })
     return offers
 
 
@@ -1006,7 +1171,7 @@ def _dedupe_and_sort_offers(raw_offers: list[dict], preferred_currency: str = ""
 
     dated.sort(key=lambda o: (o["date"], Decimal(o["price"])))
     undated.sort(key=lambda o: Decimal(o["price"]))
-    return (dated + undated)[:80]
+    return (dated + undated)[:150]
 
 
 def _pick_best_offer(offers: list[dict], target_date: str = "", target_currency: str = "") -> dict | None:
@@ -1136,14 +1301,28 @@ def parse_tour_content(
             raw_offers.extend(m_offers)
             structured_exact = True
 
-    # 0b) SSC Tur exact pricelist table (/tours/pricelist/<tid>) + showPrice (ignores installment table!)
+    # 0a) Jolly Tur complete 'Fiyatlar & Tarihler' table across all departure months
+    if site == 1 and html_source and not pasted_text:
+        j_offers = _extract_jolly_all_offers(html_source, url)
+        if j_offers:
+            raw_offers.extend(j_offers)
+            structured_exact = True
+
+    # 0b) TatilBudur complete multi-month sessionList dropdown (all upcoming months, exact per-person DBL!)
+    if site == 2 and html_source and not pasted_text:
+        tb_offers = _extract_tatilbudur_session_offers(html_source)
+        if tb_offers:
+            raw_offers.extend(tb_offers)
+            structured_exact = True
+
+    # 0c) SSC Tur exact pricelist table (/tours/pricelist/<tid>) across ALL upcoming months (ignores installment table!)
     if site == 4 and html_source and not pasted_text:
         ssc_offers = _extract_ssc_pricelist_offers(html_source, target_date=target_date)
         if ssc_offers:
             raw_offers.extend(ssc_offers)
             structured_exact = True
 
-    # 0c) Prontotour main booking box (after stripping Benzer Turlar!)
+    # 0d) Prontotour main booking box fallback (after stripping Benzer Turlar!)
     if site == 3 and not pasted_text:
         p_offers = _extract_prontotour_main_offers(lines)
         if p_offers:
@@ -1325,12 +1504,381 @@ def parse_tour_content(
     }
 
 
+def _http_get_json(url: str, timeout: int = 10, headers: dict | None = None) -> dict | list | None:
+    hdrs = {
+        "User-Agent": USER_AGENT,
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "tr-TR,tr;q=0.9,en;q=0.5",
+    }
+    if headers:
+        hdrs.update(headers)
+    try:
+        req = Request(url, headers=hdrs)
+        with build_opener().open(req, timeout=timeout) as res:
+            if getattr(res, "status", 200) >= 400:
+                return None
+            return json.loads(res.read(6_000_000).decode("utf-8", errors="replace"))
+    except Exception:
+        return None
+
+
+def _http_post_json(url: str, body: dict, timeout: int = 10, headers: dict | None = None) -> dict | list | None:
+    hdrs = {
+        "User-Agent": USER_AGENT,
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "tr-TR,tr;q=0.9,en;q=0.5",
+    }
+    if headers:
+        hdrs.update(headers)
+    raw = json.dumps(body).encode("utf-8")
+    try:
+        req = Request(url, data=raw, headers=hdrs, method="POST")
+        with build_opener().open(req, timeout=timeout) as res:
+            if getattr(res, "status", 200) >= 400:
+                return None
+            return json.loads(res.read(6_000_000).decode("utf-8", errors="replace"))
+    except Exception:
+        return None
+
+
+def _read_prontotour_api(url: str, target_date: str = "", target_currency: str = "") -> dict | None:
+    """
+    Reads Prontotour directly from its official public JSON API (/api/tours/tur/<slug>/?adults=2)
+    retrieving EVERY upcoming departure date across ALL months with exact double_adult_price (DBL per-person).
+    """
+    if not is_official_url(url, 3):
+        return None
+    raw_slug = unquote(urlsplit(url).path).strip("/").split("/")[-1]
+    if not raw_slug:
+        return None
+    clean_slug = re.sub(r"-\d+$", "", raw_slug)
+    candidates = [clean_slug] + ([raw_slug] if raw_slug != clean_slug else [])
+    data = None
+    for slug in candidates:
+        res = _http_get_json(f"https://pronto.aetherrobotics.ai/api/tours/tur/{slug}/?adults=2", timeout=10)
+        if isinstance(res, dict) and (res.get("all_departures_summary") or res.get("selected_departure")):
+            data = res
+            break
+    if not data:
+        return None
+
+    today_iso = datetime.date.today().isoformat()
+    sd = data.get("selected_departure") if isinstance(data.get("selected_departure"), dict) else {}
+    native_cur = _detect_currency(str(sd.get("double_adult_price_currency") or sd.get("single_adult_price_currency") or ""), "TRY")
+    ads = [d for d in (data.get("all_departures_summary") or []) if isinstance(d, dict) and str(d.get("start_date") or "") >= today_iso]
+    # Prefer departures with open seats when available
+    open_ads = [d for d in ads if (d.get("available_spots") is None or d.get("available_spots", 0) > 0)]
+    if open_ads:
+        ads = open_ads
+
+    raw_offers: list[dict] = []
+
+    if native_cur != "TRY" and ads:
+        # Foreign currency (EUR/USD/GBP): fetch exact double_adult_price per departure concurrently
+        def _fetch_dep(dep: dict) -> dict | None:
+            dep_id = dep.get("id")
+            st_dt = str(dep.get("start_date") or "")[:10]
+            if not dep_id or not st_dt:
+                return None
+            # Reuse selected_departure if same ID
+            if sd and sd.get("id") == dep_id:
+                dj = sd
+            else:
+                dj = _http_get_json(f"https://pronto.aetherrobotics.ai/api/tours/departures/{dep_id}/", timeout=8)
+            if not isinstance(dj, dict):
+                return None
+            cur = _detect_currency(str(dj.get("double_adult_price_currency") or native_cur), native_cur)
+            val = _parse_decimal(dj.get("double_adult_price"))
+            if not val and isinstance(dj.get("hotel_pricings"), list):
+                hps = [h for h in dj["hotel_pricings"] if isinstance(h, dict)]
+                vals = [_parse_decimal(h.get("double_adult_price")) for h in hps]
+                vals = [v for v in vals if v and _price_in_bounds(v, cur)]
+                if vals:
+                    val = min(vals)
+            if val and _price_in_bounds(val, cur):
+                return {
+                    "date": st_dt,
+                    "price": format(val.quantize(Decimal("0.01")), ".2f"),
+                    "currency": cur,
+                    "priceBasis": "Prontotour İki Kişilik Oda Kişi Başı (DBL)",
+                    "quoteEvidence": f"{st_dt} · DBL Kişi Başı · {val:.2f} {cur}",
+                }
+            return None
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+            for item in ex.map(_fetch_dep, ads[:24]):
+                if item:
+                    raw_offers.append(item)
+
+    if not raw_offers:
+        # TRY (or fallback): read double_adult_price_try directly from all_departures_summary
+        for dep in ads:
+            st_dt = str(dep.get("start_date") or "")[:10]
+            if not st_dt:
+                continue
+            cand_prices: list[tuple[Decimal, str]] = []
+            hps = dep.get("hotel_pricings") or []
+            for hp in hps:
+                if not isinstance(hp, dict):
+                    continue
+                if hp.get("available_kontenjan") == 0:
+                    continue
+                dp = hp.get("double_adult_price_try") or hp.get("min_price_try") or hp.get("min_price")
+                if isinstance(dp, dict) and dp.get("amount"):
+                    cur = _detect_currency(str(dp.get("currency") or "TRY"), "TRY")
+                    val = _parse_decimal(dp.get("amount"))
+                    if val and _price_in_bounds(val, cur):
+                        cand_prices.append((val.quantize(Decimal("0.01")), cur))
+            if not cand_prices:
+                dp = dep.get("double_adult_price_try") or dep.get("price")
+                if isinstance(dp, dict) and dp.get("amount"):
+                    cur = _detect_currency(str(dp.get("currency") or "TRY"), "TRY")
+                    val = _parse_decimal(dp.get("amount"))
+                    if val and _price_in_bounds(val, cur):
+                        cand_prices.append((val.quantize(Decimal("0.01")), cur))
+            if cand_prices:
+                val, cur = min(cand_prices, key=lambda x: x[0])
+                raw_offers.append({
+                    "date": st_dt,
+                    "price": format(val, ".2f"),
+                    "currency": cur,
+                    "priceBasis": "Prontotour İki Kişilik Oda Kişi Başı (DBL)",
+                    "quoteEvidence": f"{st_dt} · DBL Kişi Başı · {val:.2f} {cur}",
+                })
+
+    if not raw_offers:
+        return None
+
+    offers = _dedupe_and_sort_offers(raw_offers, preferred_currency=target_currency or native_cur)
+    best = _pick_best_offer(offers, target_date=target_date, target_currency=target_currency or native_cur)
+    title = str(data.get("title") or "").strip() or unquote(raw_slug).replace("-", " ").title()
+    desc_text = _visible_text_quick(str(data.get("description_html") or data.get("description") or ""))
+    sd_desc = _visible_text_quick(str(sd.get("tour_description_html") or sd.get("tour_description") or ""))
+    full_body = "\n".join(p for p in (title, desc_text, sd_desc) if p)
+    lines = [" ".join(s.split()) for s in full_body.splitlines() if s.strip()]
+
+    meta = _extract_metadata(title, full_body, url)
+    nights = sd.get("nights")
+    if not meta["duration"] and isinstance(nights, int) and nights > 0:
+        meta["duration"] = f"{nights} Gece {nights + 1} Gün"
+    dep_city_raw = data.get("departure_city")
+    if isinstance(dep_city_raw, dict):
+        dep_city_raw = dep_city_raw.get("name") or dep_city_raw.get("title") or ""
+    if dep_city_raw and not meta["departureCity"]:
+        meta["departureCity"] = str(dep_city_raw).strip()
+    trans_raw = sd.get("transportation") or {}
+    if isinstance(trans_raw, dict) and not meta["transport"]:
+        cat = str(trans_raw.get("category") or "").upper()
+        if "AIR" in cat:
+            meta["transport"] = "Uçaklı"
+        elif "BUS" in cat:
+            meta["transport"] = "Otobüslü"
+        elif "SHIP" in cat or "CRUISE" in cat:
+            meta["transport"] = "Gemi"
+
+    itin_parts: list[str] = []
+    for day_item in (data.get("itinerary") or [])[:15]:
+        if isinstance(day_item, dict):
+            d_num = day_item.get("day") or day_item.get("day_number") or ""
+            d_title = str(day_item.get("title") or day_item.get("name") or "").strip()
+            if d_title:
+                itin_parts.append(f"{d_num}. Gün · {d_title}" if d_num else d_title)
+
+    return {
+        "title": title,
+        "keywords": _extract_destinations(title, url),
+        "date": best["date"] if best else "",
+        "price": best["price"] if best else "",
+        "currency": best["currency"] if best else (target_currency or native_cur),
+        "priceBasis": best["priceBasis"] if best else "",
+        "quoteEvidence": best.get("quoteEvidence", "") if best else "",
+        "offers": offers,
+        "duration": meta["duration"],
+        "transport": meta["transport"],
+        "departureCity": meta["departureCity"],
+        "includes": _extract_section(lines, r"^(?:tur )?(?:ucretine|fiyata)\s+dahil\s+(?:olan\s+)?hizmetler", r"dahil olmayan|haric|ekstra turlar|tur programi|onemli bilgi"),
+        "extras": _extract_section(lines, r"^(?:tur )?(?:ucretine|fiyata)\s+dahil\s+olmayan\s+hizmetler", r"ekstra turlar ve aktiviteler|tur hareket|rezervasyon|iptal|onemli bilgi"),
+        "itinerary": "\n".join(itin_parts) or _extract_itinerary(lines),
+        "evidence": "\n".join(o.get("quoteEvidence", "") for o in offers[:20]),
+        "body": full_body[:120000],
+        "sourceUrl": url,
+        "blocked": False,
+    }
+
+
+def _read_gezinomi_api(url: str, target_date: str = "", target_currency: str = "") -> dict | None:
+    """
+    Reads Gezinomi directly from its official public JSON endpoint (POST /api/tour-detail),
+    returning all upcoming departure periods across all months with exact per-person prices & currency.
+    """
+    if not is_official_url(url, 5):
+        return None
+    raw_path = unquote(urlsplit(url).path).strip("/")
+    if not raw_path:
+        return None
+    slug = raw_path.split("/")[-1]
+    rel_path = raw_path[4:] if raw_path.startswith("tur/") else raw_path
+    req_hdrs = {"Referer": "https://www.gezinomi.com/", "Origin": "https://www.gezinomi.com"}
+
+    resp = _http_post_json(
+        "https://www.gezinomi.com/api/tour-detail",
+        {"tourUrl": f"turlar/{slug}.html", "path": rel_path},
+        timeout=11,
+        headers=req_hdrs,
+    )
+    data = resp.get("data") if isinstance(resp, dict) else None
+    if not isinstance(data, dict):
+        return None
+    # If /tour-detail/... returned canonical breadcrumb path without tourDetailModel, retry canonical path once
+    if not data.get("tourDetailModel") and isinstance(data.get("breadCrumbs"), list) and data["breadCrumbs"]:
+        bc_path = str(data["breadCrumbs"][-1].get("path") or "").lstrip("/")
+        if bc_path and bc_path != rel_path:
+            bc_slug = bc_path.split("/")[-1]
+            resp2 = _http_post_json(
+                "https://www.gezinomi.com/api/tour-detail",
+                {"tourUrl": f"turlar/{bc_slug}.html", "path": bc_path},
+                timeout=11,
+                headers=req_hdrs,
+            )
+            if isinstance(resp2, dict) and isinstance(resp2.get("data"), dict):
+                data = resp2["data"]
+
+    tdm = data.get("tourDetailModel")
+    if not isinstance(tdm, dict):
+        return None
+
+    cur = _detect_currency(str(tdm.get("originalUnitCode") or ""), "TRY")
+    raw_pr = tdm.get("discountedPrice") if (tdm.get("discountedPrice") and float(tdm.get("discountedPrice") or 0) > 0) else tdm.get("price")
+    val = _parse_decimal(raw_pr)
+    if not val or not _price_in_bounds(val, cur):
+        return None
+
+    today_iso = datetime.date.today().isoformat()
+    dep_dates: list[str] = []
+
+    # 1) Active allPeriods string: "18/12/2026-20/12/2026,25/12/2026-27/12/2026,"
+    all_p_str = str(tdm.get("allPeriods") or "")
+    for seg in all_p_str.split(","):
+        seg = seg.strip()
+        if not seg:
+            continue
+        start_part = seg.split("-")[0].strip()
+        dt = _parse_date_any(start_part)
+        if dt and dt.isoformat() >= today_iso:
+            dep_dates.append(dt.isoformat())
+
+    # 2) Full tourPeriods list (includes upcoming future months)
+    for tp in (tdm.get("tourPeriods") or []):
+        if not isinstance(tp, dict):
+            continue
+        dt = _parse_date_any(str(tp.get("startDate") or tp.get("periodDate") or ""))
+        if dt and dt.isoformat() >= today_iso:
+            dep_dates.append(dt.isoformat())
+
+    # 3) Fallback to single startDate
+    if not dep_dates and tdm.get("startDate"):
+        dt = _parse_date_any(str(tdm.get("startDate")))
+        if dt and dt.isoformat() >= today_iso:
+            dep_dates.append(dt.isoformat())
+
+    dep_dates = sorted(dict.fromkeys(dep_dates))
+    pr_str = format(val.quantize(Decimal("0.01")), ".2f")
+    raw_offers = [
+        {
+            "date": iso_dt,
+            "price": pr_str,
+            "currency": cur,
+            "priceBasis": "Gezinomi İki Kişilik Oda Kişi Başı",
+            "quoteEvidence": f"{iso_dt} · Kişi Başı · {pr_str} {cur}",
+        }
+        for iso_dt in (dep_dates or [""])
+    ]
+    offers = _dedupe_and_sort_offers(raw_offers, preferred_currency=target_currency or cur)
+    best = _pick_best_offer(offers, target_date=target_date, target_currency=target_currency or cur)
+
+    title = str(tdm.get("name") or tdm.get("title") or "").strip() or slug.replace("-", " ").title()
+    night_cnt = tdm.get("nightCount")
+    duration = f"{night_cnt} Gece {int(night_cnt) + 1} Gün" if isinstance(night_cnt, int) and night_cnt > 0 else ""
+
+    dep_city = ""
+    deps_list = tdm.get("tourDepartures") or []
+    if isinstance(deps_list, list) and deps_list:
+        cities = [str(x.get("cityName") or "").strip() for x in deps_list if isinstance(x, dict) and x.get("cityName")]
+        if any(fold_text(c) == "istanbul" for c in cities):
+            dep_city = "İstanbul"
+        elif cities:
+            dep_city = cities[0]
+
+    includes = ""
+    extras = ""
+    desc_chunks: list[str] = []
+    for d_item in (tdm.get("tourDescriptions") or []):
+        if not isinstance(d_item, dict):
+            continue
+        dn = fold_text(str(d_item.get("descriptionTypeName") or ""))
+        dtxt = _visible_text_quick(str(d_item.get("text") or ""))
+        if not dtxt:
+            continue
+        desc_chunks.append(dtxt)
+        if "dahil olan" in dn and not includes:
+            includes = dtxt[:3000]
+        elif "dahil olmayan" in dn and not extras:
+            extras = dtxt[:3000]
+
+    itin_parts: list[str] = []
+    for prog in (tdm.get("tourPrograms") or [])[:15]:
+        if isinstance(prog, dict):
+            day_no = prog.get("day") or prog.get("daySorting") or ""
+            ptxt = _visible_text_quick(str(prog.get("text") or ""))[:320]
+            if ptxt:
+                itin_parts.append(f"{day_no}. Gün · {ptxt}" if day_no else ptxt)
+
+    full_body = "\n".join([title, str(tdm.get("transportionInfo") or ""), *desc_chunks, *itin_parts])
+    meta = _extract_metadata(title, full_body, url)
+    if duration:
+        meta["duration"] = duration
+    if dep_city:
+        meta["departureCity"] = dep_city
+
+    return {
+        "title": title,
+        "keywords": _extract_destinations(title, url),
+        "date": best["date"] if best else "",
+        "price": best["price"] if best else "",
+        "currency": best["currency"] if best else (target_currency or cur),
+        "priceBasis": best["priceBasis"] if best else "",
+        "quoteEvidence": best.get("quoteEvidence", "") if best else "",
+        "offers": offers,
+        "duration": meta["duration"],
+        "transport": meta["transport"],
+        "departureCity": meta["departureCity"],
+        "includes": includes,
+        "extras": extras,
+        "itinerary": "\n".join(itin_parts),
+        "evidence": "\n".join(o.get("quoteEvidence", "") for o in offers[:20]),
+        "body": full_body[:120000],
+        "sourceUrl": url,
+        "blocked": False,
+    }
+
+
 def read_tour(site: int, url: str, pasted_text: str = "", target_date: str = "", target_currency: str = "") -> dict:
     if pasted_text.strip():
         result = parse_tour_content("", pasted_text, url=url, site=site, target_date=target_date, target_currency=target_currency)
         result["sourceUrl"] = url
         result["blocked"] = False
         return result
+
+    # Direct public JSON APIs for Prontotour (site=3) and Gezinomi (site=5) — fast, multi-month, zero headless browser needed!
+    if site == 3:
+        api_res = _read_prontotour_api(url, target_date=target_date, target_currency=target_currency)
+        if api_res:
+            return api_res
+    elif site == 5:
+        api_res = _read_gezinomi_api(url, target_date=target_date, target_currency=target_currency)
+        if api_res:
+            return api_res
 
     fetched = fetch_url(url, site, timeout=11, allow_js_render=True)
     if not fetched.get("ok"):
