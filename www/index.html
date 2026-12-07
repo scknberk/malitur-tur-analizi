@@ -18,102 +18,111 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <img src="/assets/icon-64.png" alt="Malitur Tur Analizi" class="brand-logo" width="38" height="38">
+        <img src="/assets/icon-64.png" alt="Malitur Tur Analizi" class="brand-logo" width="34" height="34">
         <div>
           <div class="brand-name">malitur <span class="brand-sep">·</span> <span class="brand-sub">Tur Analizi</span></div>
-          <div class="brand-meta">Yurtiçi &amp; Yurtdışı Rakip Fiyat, Tarih ve Periyot Karşılaştırma</div>
+          <div class="brand-meta">6 Acenta · Kişi Başı (DBL) Fiyat ve Dönem Karşılaştırma</div>
         </div>
       </div>
 
       <div class="topbar-actions">
-        <span id="draftBadge" class="draft-badge" title="Değişiklikler otomatik olarak kaydedilir">Otomatik kayıt aktif</span>
-        <button id="btnMobile" class="btn btn-ghost" type="button" title="Telefondan QR ile aç">📱 Mobilde Aç</button>
+        <span id="draftBadge" class="draft-badge" title="Değişiklikler otomatik olarak kaydedilir">Kaydedildi</span>
+        <button id="btnMobile" class="btn btn-ghost" type="button" title="Telefondan QR ile aç">📱 Mobil</button>
         <button id="btnHistory" class="btn btn-ghost" type="button">
           Geçmiş <span id="historyCount" class="pill-count">0</span>
         </button>
         <button id="btnNew" class="btn btn-ghost" type="button">Yeni</button>
         <button id="btnSave" class="btn btn-secondary" type="button">Kaydet</button>
-        <button id="btnExcel" class="btn btn-gold" type="button">Excel (.xlsx)</button>
+        <button id="btnExcel" class="btn btn-gold" type="button">Excel</button>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <!-- Scope Switch (Yurtiçi / Yurtdışı) + Analysis Name & Currency -->
-    <section class="analysis-bar" id="secOverview" data-mgroup="malitur araclar">
-      <div class="scope-switch" role="tablist" aria-label="Tur Kapsamı">
-        <button type="button" id="scopeDomestic" class="scope-btn is-active" data-scope="domestic" role="tab" aria-selected="true">
-          <span>🇹🇷</span> Yurtiçi Turlar <small>TRY</small>
-        </button>
-        <button type="button" id="scopeAbroad" class="scope-btn" data-scope="abroad" role="tab" aria-selected="false">
-          <span>✈️</span> Yurtdışı Turlar <small>EUR / USD</small>
-        </button>
+    <!-- 1. SINGLE UNIFIED SEARCH HERO -->
+    <section class="search-hero" id="secOverview" data-mgroup="malitur ozet rakipler araclar">
+      <div class="search-hero-row">
+        <div class="scope-switch" role="tablist" aria-label="Tur Kapsamı">
+          <button type="button" id="scopeDomestic" class="scope-btn is-active" data-scope="domestic" role="tab" aria-selected="true">
+            🇹🇷 Yurtiçi
+          </button>
+          <button type="button" id="scopeAbroad" class="scope-btn" data-scope="abroad" role="tab" aria-selected="false">
+            ✈️ Yurtdışı
+          </button>
+        </div>
+
+        <div class="hero-input-group">
+          <input id="searchTerms" class="hero-search-input" placeholder="Tur veya destinasyon yazın… (örn. Kapadokya, Uçaklı Van Kars Erzurum, İtalya)">
+          <button id="btnSearchAll" class="btn btn-primary btn-hero" type="button">🔍 Ara ve Karşılaştır</button>
+        </div>
       </div>
 
-      <div class="analysis-title-wrap">
-        <label class="micro-label" for="analysisName">Analiz Adı</label>
-        <input id="analysisName" class="title-input" placeholder="Örn. Kapadokya Kültür Turu Karşılaştırması">
+      <div class="hero-sub-row">
+        <div id="presetChips" class="preset-chips" aria-label="Hızlı destinasyonlar"></div>
+        <details class="hero-settings">
+          <summary>⚙️ Analiz Ayarları</summary>
+          <div class="hero-settings-body">
+            <div class="setting-field">
+              <label class="micro-label" for="analysisName">Analiz Adı</label>
+              <input id="analysisName" class="title-input" placeholder="Örn. Kapadokya Karşılaştırması">
+            </div>
+            <div class="setting-field setting-cur">
+              <label class="micro-label" for="globalCurrency">Para Birimi</label>
+              <select id="globalCurrency" class="compact-select">
+                <option value="TRY">TRY (₺)</option>
+                <option value="EUR">EUR (€)</option>
+                <option value="USD">USD ($)</option>
+              </select>
+            </div>
+            <div class="setting-field">
+              <span class="micro-label">Fiyat Esası</span>
+              <div class="basis-pill">2 Kişilik Odada Kişi Başı (DBL)</div>
+            </div>
+          </div>
+        </details>
       </div>
 
-      <div class="analysis-meta-controls">
-        <div>
-          <label class="micro-label" for="globalCurrency">Para Birimi</label>
-          <select id="globalCurrency" class="compact-select">
-            <option value="TRY">TRY (₺)</option>
-            <option value="EUR">EUR (€)</option>
-            <option value="USD">USD ($)</option>
-          </select>
-        </div>
-        <div class="basis-note">
-          <span class="micro-label">Fiyat Esası</span>
-          <div class="basis-pill">2 Kişilik Odada Kişi Başı (DBL)</div>
-        </div>
+      <div id="searchProgress" class="progress-bar-wrap" hidden>
+        <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
+        <span id="progressText" class="progress-text"></span>
       </div>
     </section>
 
-    <!-- MALITUR AT THE VERY TOP -->
-    <section class="card card-base" id="secBase" data-mgroup="malitur">
-      <div class="card-head">
-        <div>
-          <span class="badge badge-brand">REFERANS · EN ÜSTTE</span>
-          <h2>Malitur Tur Programı</h2>
-        </div>
-        <div id="baseChips" class="meta-chips"></div>
-      </div>
-      <div id="presetChipsTop" class="preset-chips" aria-label="Hızlı tur seçimi"></div>
-      <div id="baseContainer"></div>
-    </section>
-
-    <!-- Live KPI Summary -->
-    <section class="kpi-grid" id="secKpi" data-mgroup="ozet" aria-label="Karşılaştırma Özeti">
+    <!-- 2. LIVE KPI SUMMARY (INSTANT ANSWER AT TOP) -->
+    <section class="kpi-grid" id="secKpi" data-mgroup="malitur ozet" aria-label="Karşılaştırma Özeti">
       <div class="kpi-card kpi-primary">
-        <div class="kpi-label">Malitur Referans Fiyat</div>
+        <div class="kpi-label">Malitur</div>
         <div id="kpiBasePrice" class="kpi-value">—</div>
-        <div id="kpiBaseSub" class="kpi-sub">Referans tur okunmayı bekliyor</div>
+        <div id="kpiBaseSub" class="kpi-sub">Arama bekleniyor</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">En Düşük Rakip</div>
+        <div class="kpi-label">En Ucuz Rakip</div>
         <div id="kpiMinRival" class="kpi-value">—</div>
-        <div id="kpiMinRivalSub" class="kpi-sub">Rakip fiyatı bekleniyor</div>
+        <div id="kpiMinRivalSub" class="kpi-sub">Henüz yok</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Rakip Ortalaması</div>
         <div id="kpiAvgRival" class="kpi-value">—</div>
-        <div id="kpiAvgRivalSub" class="kpi-sub">0 rakip karşılaştırıldı</div>
+        <div id="kpiAvgRivalSub" class="kpi-sub">0 rakip</div>
       </div>
       <div class="kpi-card" id="kpiPosCard">
-        <div class="kpi-label">Malitur Pozisyonu</div>
+        <div class="kpi-label">Fark / Durum</div>
         <div id="kpiPosition" class="kpi-value">—</div>
-        <div id="kpiPositionSub" class="kpi-sub">Fark = Malitur − Rakip</div>
+        <div id="kpiPositionSub" class="kpi-sub">Malitur − En Ucuz</div>
       </div>
     </section>
 
-    <!-- Main Comparison Table + Chart -->
+    <!-- 3. MAIN COMPARISON TABLE + CHART + QUICK MONTH/DATE PICKER -->
     <section class="card" id="secSummary" data-mgroup="ozet">
       <div class="card-head">
         <div>
-          <h2>Fiyat ve Tarih Karşılaştırma Özeti</h2>
-          <p class="muted">Negatif fark (yeşil) Malitur'un rakipten ucuz olduğunu, pozitif fark (kırmızı) daha pahalı olduğunu gösterir. Tarih farkı gün bazında hesaplanır.</p>
+          <h2>Fiyat Karşılaştırması</h2>
+          <p class="muted">Yeşil: Malitur daha ucuz · Kırmızı: Malitur daha pahalı</p>
+        </div>
+        <div class="quick-controls" id="quickBaseBar" hidden>
+          <select id="quickBaseTour" class="compact-select" aria-label="Malitur tur seçeneği" hidden></select>
+          <select id="quickBaseMonth" class="compact-select" aria-label="Ay seçin"></select>
+          <select id="quickBaseOffer" class="compact-select" aria-label="Hareket tarihi seçin"></select>
         </div>
       </div>
       <div id="priceChart" class="price-chart"></div>
@@ -123,11 +132,9 @@
             <tr>
               <th>Firma</th>
               <th>Tur Programı</th>
-              <th>Hareket</th>
-              <th>Tarih Farkı</th>
+              <th>Hareket Tarihi</th>
               <th class="num">Kişi Başı</th>
-              <th class="num">Fiyat Farkı</th>
-              <th class="num">Fark %</th>
+              <th class="num">Fark</th>
               <th>Durum</th>
             </tr>
           </thead>
@@ -136,46 +143,17 @@
       </div>
     </section>
 
-    <!-- Competitors Search & Cards (with Malitur Reference Row pinned on top!) -->
-    <section class="card" id="secRivals" data-mgroup="rakipler">
-      <div class="card-head">
-        <div>
-          <h2>Malitur + 5 Rakip Firma Karşılaştırması</h2>
-          <p class="muted">Malitur referans şeridi en üstte sabit görünür; altında Jolly Tur, TatilBudur, Prontotour, SSC Tur ve Gezinomi turları listelenir.</p>
-        </div>
-      </div>
-
-      <div id="presetChips" class="preset-chips" aria-label="Hızlı destinasyon önerileri"></div>
-
-      <div class="search-toolbar">
-        <div class="search-input-wrap">
-          <label class="micro-label" for="searchTerms">Aranacak Destinasyon / Anahtar Kelimeler</label>
-          <input id="searchTerms" placeholder="Örn. Kapadokya veya Batum, Tiflis">
-        </div>
-        <button id="btnSearchAll" class="btn btn-primary btn-lg" type="button">Malitur + 5 Firmada Ara ve Fiyat Çek</button>
-      </div>
-      <div id="searchProgress" class="progress-bar-wrap" hidden>
-        <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
-        <span id="progressText" class="progress-text"></span>
-      </div>
-
-      <!-- Malitur pinned reference strip right above the 5 competitors -->
-      <div id="maliturRefStrip" class="malitur-ref-strip"></div>
-
-      <div id="competitorsContainer" class="competitors-list"></div>
-    </section>
-
-    <!-- All Dates, Date Differences & Price Period Differences Matrix -->
+    <!-- 4. ALL MONTHS & PERIOD MATRIX -->
     <section class="card" id="secPeriods" data-mgroup="donemler">
       <div class="card-head">
         <div>
-          <h2>Tüm Tarihler, Tarih Farkları ve Fiyat Periyot Farkları</h2>
-          <p class="muted">Ay ay filtreleyin veya aylık özetle tüm firmalardaki hareket dönemlerini yan yana karşılaştırın.</p>
+          <h2>Ay Ay Fiyatlar ve Dönemler</h2>
+          <p class="muted">Bir ay seçin veya aylık özetle tüm acentaları yan yana görün.</p>
         </div>
         <div class="tab-pills" role="tablist">
-          <button type="button" class="tab-pill is-active" data-ptab="matrix">Tarih × Firma (Ay Ay)</button>
+          <button type="button" class="tab-pill is-active" data-ptab="matrix">Tarih × Firma</button>
           <button type="button" class="tab-pill" data-ptab="monthly">Ay Ay Özet</button>
-          <button type="button" class="tab-pill" data-ptab="spread">Periyot Farkları &amp; Değişim</button>
+          <button type="button" class="tab-pill" data-ptab="spread">Dönem Farkları</button>
         </div>
       </div>
 
@@ -191,17 +169,42 @@
 
       <div id="periodSpreadPane" hidden>
         <div class="table-wrap" id="periodSpreadWrap"></div>
-        <h3 class="sub-heading">Dönem Dönem Fiyat Değişim Detayı</h3>
+        <h3 class="sub-heading">Dönem Dönem Değişim</h3>
         <div class="table-wrap" id="periodStepsWrap"></div>
       </div>
     </section>
 
-    <!-- Mobile-only Tools & Export Section (shown in 'Araçlar' mobile tab) -->
+    <!-- 5. MALITUR DETAILS (COMPACT COLLAPSIBLE) -->
+    <section class="card card-base" id="secBase" data-mgroup="malitur">
+      <div class="card-head card-head-compact">
+        <div class="base-head-title">
+          <span class="badge badge-brand">MALİTUR</span>
+          <h2>Malitur Tur Detayı</h2>
+        </div>
+        <div id="baseChips" class="meta-chips"></div>
+      </div>
+      <div id="baseContainer"></div>
+    </section>
+
+    <!-- 6. 5 COMPETITOR AGENCY CARDS -->
+    <section class="card" id="secRivals" data-mgroup="rakipler">
+      <div class="card-head card-head-compact">
+        <div>
+          <h2>Rakip Acentalar</h2>
+          <p class="muted">Detay, alternatif tur veya manuel düzenleme için acenta satırına tıklayın.</p>
+        </div>
+      </div>
+
+      <div id="maliturRefStrip" class="malitur-ref-strip"></div>
+      <div id="competitorsContainer" class="competitors-list"></div>
+    </section>
+
+    <!-- Mobile-only Tools & Export Section -->
     <section class="card mobile-only-section" id="secMobileTools" data-mgroup="araclar">
       <div class="card-head">
         <div>
-          <h2>Araçlar, Kayıt ve Raporlar</h2>
-          <p class="muted">Analizinizi kaydedin, Excel raporu indirin veya geçmiş çalışmalarınıza ulaşın.</p>
+          <h2>Araçlar ve Raporlar</h2>
+          <p class="muted">Excel raporu indirin, analizi kaydedin veya geçmişe dönün.</p>
         </div>
       </div>
       <div class="mobile-tools-grid">
@@ -209,12 +212,12 @@
         <button type="button" class="btn btn-primary btn-lg" id="mToolSave">💾 Analizi Kaydet</button>
         <button type="button" class="btn btn-soft btn-lg" id="mToolHistory">📂 Kayıtlı Geçmiş</button>
         <button type="button" class="btn btn-outline btn-lg" id="mToolMobile">📱 4G / Wi-Fi QR Paylaş</button>
-        <button type="button" class="btn btn-danger-outline btn-lg" id="mToolNew">✨ Yeni Analiz Başlat</button>
+        <button type="button" class="btn btn-danger-outline btn-lg" id="mToolNew">✨ Yeni Analiz</button>
       </div>
     </section>
   </main>
 
-  <!-- Fixed iOS-style Mobile Bottom Tab Navigation (kur-saptama style) -->
+  <!-- Fixed iOS-style Mobile Bottom Tab Navigation -->
   <nav class="mobile-nav" id="mobileBottomNav" aria-label="Mobil Bölümler">
     <button type="button" class="mnav-btn is-active" data-mtab="malitur"><span class="mnav-ico">🚌</span><span class="mnav-lbl">Malitur</span></button>
     <button type="button" class="mnav-btn" data-mtab="ozet"><span class="mnav-ico">📊</span><span class="mnav-lbl">Özet</span></button>
@@ -229,7 +232,7 @@
     <div class="drawer-head">
       <div>
         <h3>Analiz Geçmişi</h3>
-        <p class="muted">Yurtiçi ve yurtdışı kayıtlı çalışmalarınız.</p>
+        <p class="muted">Kayıtlı çalışmalarınız.</p>
       </div>
       <button id="btnCloseHistory" class="icon-btn" type="button" aria-label="Kapat">✕</button>
     </div>
@@ -239,7 +242,7 @@
         <button type="button" class="hscope-btn" data-hscope="domestic">🇹🇷 Yurtiçi</button>
         <button type="button" class="hscope-btn" data-hscope="abroad">✈️ Yurtdışı</button>
       </div>
-      <input id="historyFilter" placeholder="Geçmiş analizlerde ara…">
+      <input id="historyFilter" placeholder="Geçmişte ara…">
     </div>
     <div id="historyList" class="history-list"></div>
   </aside>
@@ -249,19 +252,18 @@
   <div id="mobileModal" class="modal" hidden role="dialog" aria-modal="true" aria-label="Telefondan Aç">
     <div class="modal-head">
       <div>
-        <h3>📱 Mobil &amp; Dışarıdan Erişim</h3>
-        <p class="muted">Hem aynı Wi-Fi'den hem 4G/5G ile dışarıdan telefonunuzda kullanın.</p>
+        <h3>📱 Mobil &amp; 7/24 Erişim</h3>
+        <p class="muted">Telefonunuzdan QR okutarak anında açın.</p>
       </div>
       <button id="btnCloseMobile" class="icon-btn" type="button" aria-label="Kapat">✕</button>
     </div>
     <div class="modal-body">
-      <!-- Permanent 24/7 Cloud URL (Works even when PC is OFF) -->
       <div class="remote-block" id="cloudBlock" style="border-color:#f0c9cd;background:#fff6f7">
         <div class="remote-block-head">
-          <strong>☁️ 7/24 Bulut Adresi (Bilgisayar Kapalıyken de Çalışır)</strong>
+          <strong>☁️ 7/24 Bulut (PC Kapalıyken de Çalışır)</strong>
           <span class="badge badge-good">7/24 Açık</span>
         </div>
-        <p class="muted">Telefonunuzda bu adresi açıp <strong>"Ana Ekrana Ekle"</strong> deyin; bilgisayarınız kapalı olsa bile her yerden 4G/5G ile çalışır.</p>
+        <p class="muted">Telefonunuzda açıp <strong>"Ana Ekrana Ekle"</strong> deyin.</p>
         <div id="cloudQrBox" class="qr-box">QR hazırlanıyor…</div>
         <div class="mobile-url-row">
           <input id="cloudUrlInput" readonly value="https://malitur-tur-analizi.onrender.com">
@@ -269,28 +271,26 @@
         </div>
       </div>
 
-      <!-- 4G / 5G Remote HTTPS Tunnel -->
       <div class="remote-block" id="localTunnelBlock" style="margin-top:12px">
         <div class="remote-block-head">
-          <strong>🌐 Dışarıdan Erişim (4G / 5G · HTTPS)</strong>
+          <strong>🌐 4G / 5G Tünel</strong>
           <span id="tunnelBadge" class="badge badge-muted">Kapalı</span>
         </div>
-        <p class="muted" id="tunnelSub">Ofis/ev dışındayken 4G/5G ile erişmek için tek tıkla güvenli HTTPS tünel başlatın.</p>
+        <p class="muted" id="tunnelSub">Dışarıdan erişim için tek tıkla HTTPS tünel başlatın.</p>
         <div id="tunnelUrlRow" class="mobile-url-row" hidden>
           <input id="tunnelUrlInput" readonly>
           <button id="btnCopyTunnelUrl" class="btn btn-soft" type="button">Kopyala</button>
         </div>
         <div id="tunnelQrBox" class="qr-box" hidden></div>
         <div class="action-strip" style="margin-top:8px;margin-bottom:0">
-          <button id="btnStartTunnel" class="btn btn-primary" type="button">🚀 4G / Dışarıdan Erişimi Başlat</button>
+          <button id="btnStartTunnel" class="btn btn-primary" type="button">🚀 4G Tüneli Başlat</button>
           <button id="btnStopTunnel" class="btn btn-danger-outline" type="button" hidden>Durdur</button>
         </div>
       </div>
 
-      <!-- Same Wi-Fi Local Access -->
-      <div class="remote-block" style="margin-top:12px">
+      <div class="remote-block" id="wifiBlock" style="margin-top:12px">
         <div class="remote-block-head">
-          <strong>📶 Aynı Wi-Fi (En Hızlı · Sürekli Açık)</strong>
+          <strong>📶 Aynı Wi-Fi (En Hızlı)</strong>
           <span class="badge badge-good">Hazır</span>
         </div>
         <div id="mobileQrBox" class="qr-box">QR hazırlanıyor…</div>
@@ -299,15 +299,9 @@
           <button id="btnCopyMobileUrl" class="btn btn-primary" type="button">Kopyala</button>
         </div>
       </div>
-
-      <ol class="mobile-steps" style="margin-top:12px">
-        <li>Bilgisayar açıldığında sunucu arka planda otomatik başlar (pencereyi kapatsanız da mobilde çalışmaya devam eder).</li>
-        <li>Telefon tarayıcısında açıp <strong>"Ana Ekrana Ekle"</strong> diyerek yeni kırmızı otobüs simgesiyle uygulama gibi kullanın.</li>
-      </ol>
     </div>
   </div>
 
-  <!-- Toast notifications -->
   <div id="toastStack" class="toast-stack" aria-live="polite"></div>
 
   <script src="/app.js"></script>

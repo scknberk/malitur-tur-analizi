@@ -1,24 +1,24 @@
 :root {
-  --brand: #b9101d;
-  --brand-dark: #8e0b15;
+  --brand: #c4121f;
+  --brand-dark: #990e18;
   --brand-deep: #6b0f1b;
-  --brand-soft: #fdf0f1;
-  --brand-border: #f0c9cd;
-  --bg: #f6f4f2;
+  --brand-soft: #fff1f2;
+  --brand-border: #fecdd3;
+  --bg: #f5f6f8;
   --surface: #ffffff;
-  --surface-alt: #faf8f6;
-  --border: #e4ded9;
-  --border-strong: #cfc6bf;
-  --text: #1e2024;
-  --muted: #61656e;
+  --surface-alt: #f9fafb;
+  --border: #e5e7eb;
+  --border-strong: #d1d5db;
+  --text: #111827;
+  --muted: #6b7280;
   --good: #15803d;
   --good-bg: #dcfce7;
   --bad: #b91c1c;
   --bad-bg: #fee2e2;
   --warn: #b45309;
   --warn-bg: #fef3c7;
-  --radius: 12px;
-  --shadow: 0 1px 3px rgba(24, 16, 20, 0.06), 0 4px 16px rgba(24, 16, 20, 0.04);
+  --radius: 14px;
+  --shadow: 0 1px 2px rgba(17, 24, 39, 0.04), 0 6px 20px rgba(17, 24, 39, 0.04);
 }
 
 * { box-sizing: border-box; }
@@ -123,29 +123,137 @@ body {
 
 /* Main Container */
 .container {
-  max-width: 1340px;
+  max-width: 1220px;
   margin: 0 auto;
-  padding: 18px 22px 64px;
+  padding: 18px 20px 64px;
 }
 
-/* Scope Switch & Analysis Bar */
-.analysis-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
+/* Unified Top Search Hero */
+.search-hero {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 14px 18px;
+  padding: 16px 18px;
   margin-bottom: 16px;
   box-shadow: var(--shadow);
 }
 
+.search-hero-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hero-input-group {
+  flex: 1;
+  min-width: 260px;
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.hero-search-input {
+  flex: 1;
+  height: 44px;
+  padding: 0 14px;
+  font-size: 14.5px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-strong);
+  background: #fff;
+}
+
+.btn-hero {
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(196, 18, 31, 0.22);
+}
+
+.hero-sub-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.hero-sub-row .preset-chips { margin-bottom: 0; flex: 1; }
+
+.hero-settings {
+  flex-shrink: 0;
+}
+
+.hero-settings > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--muted);
+  font: 600 12px inherit;
+  user-select: none;
+}
+.hero-settings > summary::-webkit-details-marker { display: none; }
+.hero-settings[open] > summary {
+  border-color: var(--brand-border);
+  background: var(--brand-soft);
+  color: var(--brand-dark);
+}
+
+.hero-settings-body {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.setting-field { flex: 1; min-width: 180px; }
+.setting-cur { flex: 0 0 auto; min-width: 120px; }
+
+.search-hero .progress-bar-wrap { margin-top: 12px; margin-bottom: 0; }
+
+/* Quick Month / Date / Tour Controls inside Summary Card */
+.quick-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.quick-controls .compact-select {
+  width: auto;
+  min-width: 135px;
+  max-width: 240px;
+  height: 36px;
+  border-radius: 9px;
+}
+
+.card-head-compact { margin-bottom: 10px; }
+.base-head-title { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.base-head-title h2 { margin: 0; }
+
+/* Compact Date + Diff stack in comparison table */
+.date-cell-stack { display: flex; flex-direction: column; gap: 3px; }
+.date-cell-sub { font-size: 11px; color: var(--muted); font-weight: 600; }
+.diff-cell-stack { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.diff-pct-sub { font-size: 11px; color: var(--muted); font-weight: 600; }
+
+.clickable-row { cursor: pointer; }
+.clickable-row:hover td { background: #fff5f5 !important; }
+
 .scope-switch {
   display: inline-flex;
-  background: #f1edea;
+  background: #f1f3f5;
   padding: 4px;
   border-radius: 10px;
   border: 1px solid var(--border);
@@ -868,7 +976,12 @@ pre.evidence-box {
   .brand-meta, .draft-badge { display: none; }
   .topbar-actions { display: none; }
   .container { padding: 12px 12px 24px; }
-  .analysis-bar { padding: 12px 14px; }
+  .search-hero { padding: 12px 13px; margin-bottom: 12px; }
+  .search-hero-row { flex-direction: column; align-items: stretch; gap: 8px; }
+  .hero-input-group { flex-direction: column; min-width: 0; }
+  .hero-search-input, .btn-hero { width: 100%; }
+  .quick-controls { width: 100%; }
+  .quick-controls .compact-select { flex: 1; max-width: none; min-width: 120px; }
   .scope-switch { width: 100%; }
   .scope-btn { flex: 1; justify-content: center; padding: 9px 8px; font-size: 12.5px; }
   .card { padding: 14px; }
@@ -882,7 +995,6 @@ pre.evidence-box {
   [data-mgroup] { display: none !important; }
   [data-mgroup].is-mvisible { display: block !important; }
   .kpi-grid[data-mgroup].is-mvisible { display: grid !important; }
-  .analysis-bar[data-mgroup].is-mvisible { display: flex !important; }
   .mobile-only-section.is-mvisible { display: block !important; }
 
   .mobile-nav {
@@ -939,8 +1051,13 @@ body.is-mobile-mode .topbar-actions { display: none; }
 body.is-mobile-mode [data-mgroup] { display: none !important; }
 body.is-mobile-mode [data-mgroup].is-mvisible { display: block !important; }
 body.is-mobile-mode .kpi-grid[data-mgroup].is-mvisible { display: grid !important; }
-body.is-mobile-mode .analysis-bar[data-mgroup].is-mvisible { display: flex !important; }
 body.is-mobile-mode .mobile-only-section.is-mvisible { display: block !important; }
+body.is-mobile-mode .search-hero-row { flex-direction: column; align-items: stretch; gap: 8px; }
+body.is-mobile-mode .hero-input-group { flex-direction: column; min-width: 0; }
+body.is-mobile-mode .scope-switch { width: 100%; }
+body.is-mobile-mode .scope-btn { flex: 1; justify-content: center; }
+body.is-mobile-mode .quick-controls { width: 100%; }
+body.is-mobile-mode .quick-controls .compact-select { flex: 1; max-width: none; }
 body.is-mobile-mode .mobile-nav {
   position: fixed;
   left: 0; right: 0; bottom: 0;

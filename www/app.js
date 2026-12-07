@@ -353,7 +353,7 @@
           appState.termsAuto = '';
           $('searchTerms').value = kw;
           scheduleDraftSave();
-          searchAndReadMalitur(kw);
+          runSearchAll();
         });
       });
     }
@@ -424,47 +424,45 @@
   function buildFirmForm(i) {
     const f = appState.firms[i];
     const isBase = i === 0;
-    const container = document.createElement(isBase ? 'div' : 'details');
+    const container = document.createElement('details');
     container.id = 'firm-' + i;
-    if (!isBase) {
-      container.className = 'firm-card';
-      container.style.cssText = firmCssVars(i);
-      container.innerHTML = `
-        <summary>
-          <div class="firm-summary-left">
-            <span class="firm-chevron">▶</span>
-            <div>
-              <div class="firm-title"><span class="firm-dot"></span>${escapeHtml(f.name)}</div>
-              <div class="firm-sub" data-role="summarySub">${escapeHtml(f.domain)}</div>
-            </div>
+    container.className = 'firm-card';
+    container.style.cssText = firmCssVars(i);
+    container.innerHTML = `
+      <summary>
+        <div class="firm-summary-left">
+          <span class="firm-chevron">▶</span>
+          <div>
+            <div class="firm-title"><span class="firm-dot"></span>${escapeHtml(f.name)}</div>
+            <div class="firm-sub" data-role="summarySub">${escapeHtml(f.domain)}</div>
           </div>
-          <div class="firm-summary-right" data-role="summaryRight"></div>
-        </summary>
-      `;
-    }
+        </div>
+        <div class="firm-summary-right" data-role="summaryRight"></div>
+      </summary>
+    `;
 
     const body = document.createElement('div');
-    body.className = isBase ? '' : 'firm-body';
+    body.className = 'firm-body';
     body.innerHTML = `
       <div class="field-row" data-role="candWrap" ${isBase ? 'hidden' : ''}>
         <div>
-          <label class="field-label">${isBase ? 'Bulunan Malitur Turları (Farklı süreyi / seçeneği buradan değiştirebilirsiniz)' : 'Bulunan Tur Adayları'}</label>
+          <label class="field-label">${isBase ? 'Alternatif Malitur Turları' : 'Bulunan Tur Seçenekleri'}</label>
           <select data-k="candidates">
-            <option value="">${isBase ? 'Bir Malitur turu seçin…' : 'Aday tur seçin veya aşağıya link yapıştırın'}</option>
+            <option value="">${isBase ? 'Malitur turu seçin…' : 'Tur seçin veya aşağıya link yapıştırın'}</option>
           </select>
         </div>
       </div>
 
       <div class="field-row cols-url">
         <div>
-          <label class="field-label">${isBase ? 'Malitur Tur Adı veya Resmi Bağlantısı (örn. "kapadokya" yazın veya link yapıştırın)' : `Resmi Tur Bağlantısı (${escapeHtml(f.domain)})`}</label>
-          <input type="${isBase ? 'text' : 'url'}" data-k="url" placeholder="${isBase ? 'Örn. kapadokya, gap, batum veya https://www.malitur.com/…' : `https://www.${escapeHtml(f.domain)}/…`}">
+          <label class="field-label">${isBase ? 'Malitur Linki veya Tur Adı' : `Resmi Link (${escapeHtml(f.domain)})`}</label>
+          <input type="${isBase ? 'text' : 'url'}" data-k="url" placeholder="${isBase ? 'Örn. kapadokya veya https://www.malitur.com/…' : `https://www.${escapeHtml(f.domain)}/…`}">
         </div>
         <div class="action-strip" style="margin-bottom:0">
-          <button type="button" class="btn btn-primary" data-act="read">${isBase ? 'Bul ve Oku' : 'Programı Oku'}</button>
-          <button type="button" class="btn btn-outline" data-act="open">Kaynağı Aç ↗</button>
-          ${!isBase ? '<button type="button" class="btn btn-soft" data-act="clipboardRead" title="Sayfayı açıp Ctrl+A, Ctrl+C yaptıktan sonra buraya tıklayın">📋 Panodan Çek</button>' : ''}
-          ${!isBase ? '<button type="button" class="btn btn-outline" data-act="google">Google\'da Ara</button>' : ''}
+          <button type="button" class="btn btn-primary" data-act="read">${isBase ? 'Oku' : 'Oku'}</button>
+          <button type="button" class="btn btn-outline" data-act="open">Siteyi Aç ↗</button>
+          ${!isBase ? '<button type="button" class="btn btn-soft" data-act="clipboardRead" title="Sayfayı açıp Ctrl+A, Ctrl+C yaptıktan sonra tıklayın">📋 Panodan Çek</button>' : ''}
+          ${!isBase ? '<button type="button" class="btn btn-outline" data-act="google">Google</button>' : ''}
         </div>
       </div>
 
@@ -472,22 +470,22 @@
 
       <div class="field-row">
         <div>
-          <label class="field-label">Tur Programı Adı</label>
+          <label class="field-label">Tur Adı</label>
           <input type="text" data-k="title" placeholder="Tur başlığı…">
         </div>
       </div>
 
       <div class="field-row cols-4">
         <div>
-          <label class="field-label">Seçili Hareket Tarihi</label>
+          <label class="field-label">Hareket Tarihi</label>
           <input type="date" data-k="date">
         </div>
         <div>
-          <label class="field-label">Kişi Başı Fiyat (DBL)</label>
+          <label class="field-label">Kişi Başı (DBL)</label>
           <input type="number" min="0.01" step="0.01" data-k="price" placeholder="0.00">
         </div>
         <div>
-          <label class="field-label">Para Birimi</label>
+          <label class="field-label">Birim</label>
           <select data-k="currency">
             <option value="TRY">TRY (₺)</option>
             <option value="EUR">EUR (€)</option>
@@ -496,14 +494,14 @@
         </div>
         <div>
           <label class="field-label">Süre / Ulaşım</label>
-          <input type="text" data-k="metaSummary" placeholder="Örn. 3 Gece · Uçaklı">
+          <input type="text" data-k="metaSummary" placeholder="Örn. 2 Gece · Otobüs">
         </div>
       </div>
 
       <!-- Multi-Period Manager (Month + Period Selector) -->
       <div class="periods-box">
         <div class="periods-head">
-          <strong style="font-size:12.5px">📅 Hareket Dönemleri ve Fiyat Periyotları <span class="muted" data-role="periodCount"></span></strong>
+          <strong style="font-size:12.5px">📅 Hareket Dönemleri <span class="muted" data-role="periodCount"></span></strong>
           <button type="button" class="btn btn-soft btn-sm" data-act="toggleAddPeriod">+ Dönem Ekle</button>
         </div>
         <div class="periods-select-row" data-role="periodSelectRow" hidden>
@@ -524,37 +522,37 @@
       </div>
 
       <details class="sub-panel" data-role="pastePanel">
-        <summary>Sayfa okunamıyorsa / engelliyse metin yapıştır</summary>
+        <summary>📋 Metin Yapıştır (Site engelliyse)</summary>
         <div class="sub-panel-body">
-          <textarea data-k="pasteText" rows="4" placeholder="Resmi tur sayfasını açıp tüm tarih ve fiyat tablosuyla birlikte metni kopyalayıp yapıştırın…"></textarea>
+          <textarea data-k="pasteText" rows="3" placeholder="Sayfadan kopyaladığınız tarih ve fiyat metnini buraya yapıştırın…"></textarea>
           <div class="action-strip" style="margin-top:8px;margin-bottom:0">
-            <button type="button" class="btn btn-soft" data-act="parsePaste">Yapıştırılan Metni İşle</button>
+            <button type="button" class="btn btn-soft" data-act="parsePaste">Metni İşle</button>
           </div>
         </div>
       </details>
 
       <details class="sub-panel">
-        <summary>Dahil Hizmetler, Ekstralar ve Rota Notları</summary>
+        <summary>📝 Program, Dahil Hizmetler ve Notlar</summary>
         <div class="sub-panel-body">
           <div class="field-row cols-2">
             <div>
-              <label class="field-label">Fiyata Dahil Hizmetler</label>
-              <textarea data-k="includes" rows="4"></textarea>
+              <label class="field-label">Dahil Hizmetler</label>
+              <textarea data-k="includes" rows="3"></textarea>
             </div>
             <div>
-              <label class="field-label">Fiyata Dahil Olmayanlar / Ekstralar</label>
-              <textarea data-k="extras" rows="4"></textarea>
+              <label class="field-label">Dahil Olmayanlar / Ekstralar</label>
+              <textarea data-k="extras" rows="3"></textarea>
             </div>
           </div>
           <div>
-            <label class="field-label">Gün Gün Program / Rota &amp; Karşılaştırma Notu</label>
-            <textarea data-k="notes" rows="4"></textarea>
+            <label class="field-label">Program / Not</label>
+            <textarea data-k="notes" rows="3"></textarea>
           </div>
         </div>
       </details>
 
       <details class="sub-panel">
-        <summary>Kaynak Fiyat Kanıtı</summary>
+        <summary>🔎 Kaynak Kanıtı</summary>
         <div class="sub-panel-body">
           <div class="muted" data-role="priceBasisText"></div>
           <pre class="evidence-box" data-role="evidenceBox"></pre>
@@ -563,7 +561,7 @@
 
       <label class="check-row">
         <input type="checkbox" data-k="checked">
-        <span>Kaynaktan kalkış şehrini, süreyi, hareket tarihini ve kişi başı DBL fiyatını kontrol ettim.</span>
+        <span>Fiyat ve tarihi kaynaktan doğruladım.</span>
       </label>
     `;
 
@@ -1107,8 +1105,9 @@
           }
         }
 
+        const canClick = mVal !== undefined;
         rows.push(`
-          <tr class="${isRef ? 'row-base' : ''}">
+          <tr class="${isRef ? 'row-base' : ''} ${canClick ? 'clickable-row' : ''}" ${canClick ? `data-jump-date="${dt}" title="Bu tarihe geç"` : ''}>
             <td><strong>${fmtDateTR(dt)}</strong>${isRef ? ' <span class="badge badge-brand">SEÇİLİ</span>' : ''}</td>
             <td><span class="badge badge-${dd.tone}">${escapeHtml(dd.label)}</span></td>
             ${firmCells}
@@ -1132,6 +1131,14 @@
           <tbody>${rows.join('')}</tbody>
         </table>
       `;
+      matrixWrap.querySelectorAll('[data-jump-date]').forEach((tr) => {
+        tr.addEventListener('click', () => {
+          const dt = tr.dataset.jumpDate;
+          const baseOffers = appState.firms[0].offers || [];
+          const idx = baseOffers.findIndex((o) => o.date === dt);
+          if (idx >= 0) selectFirmOfferByIndex(0, idx);
+        });
+      });
     }
 
     // 1b) Monthly Summary Table (Ay Ay Özet)
@@ -1329,26 +1336,115 @@
       : '<div class="empty-box">Bu ayda kayıtlı dönem bulunamadı. Üstten başka bir ay veya "Tümü" seçebilirsiniz.</div>';
   }
 
+  function syncQuickBaseBar() {
+    const bar = $('quickBaseBar');
+    const tourSel = $('quickBaseTour');
+    const monSel = $('quickBaseMonth');
+    const offSel = $('quickBaseOffer');
+    if (!bar || !monSel || !offSel) return;
+
+    const base = appState.firms[0];
+    const offers = Array.isArray(base.offers) ? base.offers : [];
+    const cands = Array.isArray(base.candidates) ? base.candidates : [];
+
+    if (!offers.length && cands.length <= 1) {
+      bar.hidden = true;
+      return;
+    }
+    bar.hidden = false;
+
+    if (tourSel) {
+      if (cands.length > 1) {
+        tourSel.hidden = false;
+        tourSel.innerHTML = '';
+        cands.forEach((u) => {
+          let label = u;
+          try { label = decodeURIComponent(new URL(u).pathname).split('/').filter(Boolean).pop().replace(/-/g, ' '); } catch {}
+          if (label.length > 42) label = label.slice(0, 40) + '…';
+          tourSel.add(new Option(label, u, false, u === base.url));
+        });
+      } else {
+        tourSel.hidden = true;
+      }
+    }
+
+    if (!offers.length) {
+      monSel.hidden = true;
+      offSel.hidden = true;
+      return;
+    }
+    monSel.hidden = false;
+    offSel.hidden = false;
+
+    const months = [];
+    const monthCounts = new Map();
+    offers.forEach((o) => {
+      const ym = o.date ? o.date.slice(0, 7) : 'other';
+      if (!monthCounts.has(ym)) {
+        months.push(ym);
+        monthCounts.set(ym, 0);
+      }
+      monthCounts.set(ym, monthCounts.get(ym) + 1);
+    });
+
+    const activeYm = base.date ? base.date.slice(0, 7) : (months[0] || '');
+    const selYm = (base.selectedMonth && base.selectedMonth !== 'all' && monthCounts.has(base.selectedMonth))
+      ? base.selectedMonth
+      : (monthCounts.has(activeYm) ? activeYm : months[0]);
+
+    monSel.innerHTML = '';
+    months.forEach((ym) => {
+      const lbl = ym === 'other' ? `Tarihsiz (${monthCounts.get(ym)})` : `${fmtMonthTR(ym)} (${monthCounts.get(ym)})`;
+      monSel.add(new Option(lbl, ym, false, ym === selYm));
+    });
+
+    const visible = offers
+      .map((o, idx) => ({ o, idx }))
+      .filter(({ o }) => (o.date ? o.date.slice(0, 7) : 'other') === selYm);
+
+    offSel.innerHTML = '';
+    visible.forEach(({ o, idx }) => {
+      const isSel = o.date === base.date && Number(o.price) === Number(base.price);
+      const lbl = `${o.date ? fmtDateTR(o.date) : 'Tarihsiz'} · ${fmtMoney(o.price, o.currency)}`;
+      offSel.add(new Option(lbl, String(idx), false, isSel));
+    });
+  }
+
   function renderAllSummaries() {
     const base = appState.firms[0];
     const cur = base.currency || appState.currency || 'TRY';
     const basePrice = hasValidQuote(base) ? Number(base.price) : null;
 
+    // Update Malitur collapsible header (firm-0)
+    const mOffersCount = Array.isArray(base.offers) ? base.offers.length : 0;
+    const baseSub = qFirm(0, '[data-role="summarySub"]');
+    const baseRight = qFirm(0, '[data-role="summaryRight"]');
+    if (baseSub) {
+      baseSub.textContent = base.title || 'Henüz tur seçilmedi — yukarıdan arayın veya tıklayıp link yapıştırın';
+    }
+    if (baseRight) {
+      baseRight.innerHTML = `
+        ${base.date ? `<span class="muted" style="margin:0">${fmtDateTR(base.date)}</span>` : ''}
+        ${basePrice ? `<strong style="color:#991b1b">${fmtMoney(basePrice, cur)}</strong>` : ''}
+        ${mOffersCount > 1 ? `<span class="badge badge-muted">${mOffersCount} dönem</span>` : ''}
+        <span class="badge badge-brand">Düzenle</span>
+      `;
+    }
+
     // Pinned Malitur reference strip right above the 5 competitors
     const refStrip = $('maliturRefStrip');
     if (refStrip) {
-      const mOffers = Array.isArray(base.offers) ? base.offers.length : 0;
       refStrip.innerHTML = `
         <div class="malitur-ref-left">
           ${firmTagHtml(0)}
           <div>
-            <div style="font-weight:700;font-size:13.5px">${escapeHtml(base.title || 'Henüz Malitur turu seçilmedi — yukarıya "kapadokya" vb. yazın')}</div>
-            <div class="firm-sub">${[base.duration, base.transport, base.departureCity, mOffers > 1 ? `${mOffers} dönem` : ''].filter(Boolean).join(' · ') || 'malitur.com'}</div>
+            <div style="font-weight:700;font-size:13.5px">${escapeHtml(base.title || 'Malitur turu bekleniyor')}</div>
+            <div class="firm-sub">${[base.duration, base.transport, base.departureCity, mOffersCount > 1 ? `${mOffersCount} dönem` : ''].filter(Boolean).join(' · ') || 'malitur.com'}</div>
           </div>
         </div>
         <div class="malitur-ref-right">
           ${base.date ? `<span class="muted" style="margin:0">${fmtDateTR(base.date)}</span>` : ''}
-          ${basePrice ? `<strong style="font-size:16px;color:#991b1b">${fmtMoney(basePrice, cur)}</strong>` : '<span class="muted">Fiyat bekleniyor</span>'}
+          ${basePrice ? `<strong style="font-size:15.5px;color:#991b1b">${fmtMoney(basePrice, cur)}</strong>` : '<span class="muted">Fiyat bekleniyor</span>'}
           <span class="badge badge-brand">REFERANS</span>
         </div>
       `;
@@ -1448,40 +1544,44 @@
       chartEl.innerHTML = '';
     }
 
-    // Main Summary Table
+    // Main Summary Table (clean 6-column layout)
     $('summaryBody').innerHTML = appState.firms
       .map((f) => {
         const st = getFirmStatus(f);
         const dd = f.index === 0 ? { label: 'Referans', tone: 'brand' } : dayDiffInfo(f.date, base.date);
         const diffObj = computeDiff(f);
-        let diffCell = '—';
-        let pctCell = '—';
+        let diffCell = '<span class="muted">—</span>';
         if (f.index === 0) {
-          diffCell = '<span class="muted">Referans</span>';
-          pctCell = '0%';
+          diffCell = '<span class="badge badge-brand">Referans</span>';
         } else if (diffObj === 'currency_mismatch') {
           diffCell = '<span class="badge badge-warn">Farklı birim</span>';
         } else if (diffObj) {
           const cls = diffObj.diff < 0 ? 'diff-good' : (diffObj.diff > 0 ? 'diff-bad' : 'diff-neutral');
           const sign = diffObj.diff > 0 ? '+' : '';
-          diffCell = `<span class="diff-pill ${cls}">${sign}${fmtMoney(diffObj.diff, cur)}</span>`;
-          pctCell = `<span class="${diffObj.diff < 0 ? 'diff-good' : (diffObj.diff > 0 ? 'diff-bad' : '')}" style="background:none;padding:0;font-weight:700">${sign}${diffObj.pct.toFixed(1)}%</span>`;
+          diffCell = `
+            <div class="diff-cell-stack">
+              <span class="diff-pill ${cls}">${sign}${fmtMoney(diffObj.diff, cur)}</span>
+              <span class="diff-pct-sub">${sign}${diffObj.pct.toFixed(1)}%</span>
+            </div>
+          `;
         }
+        const dateStack = f.date
+          ? `<div class="date-cell-stack"><strong>${fmtDateTR(f.date)}</strong>${f.index > 0 && dd.days !== null ? `<span class="date-cell-sub">${escapeHtml(dd.label)}</span>` : ''}</div>`
+          : '<span class="muted">—</span>';
         return `
           <tr class="${f.index === 0 ? 'row-base' : ''}">
             <td>${firmTagHtml(f.index)}</td>
             <td class="tour-cell" title="${escapeHtml(f.title)}">${escapeHtml(f.title || '—')}</td>
-            <td>${fmtDateTR(f.date)}</td>
-            <td><span class="badge badge-${dd.tone}">${escapeHtml(dd.label)}</span></td>
-            <td class="num">${hasValidQuote(f) ? fmtMoney(f.price, f.currency || cur) : '—'}</td>
+            <td>${dateStack}</td>
+            <td class="num"><strong>${hasValidQuote(f) ? fmtMoney(f.price, f.currency || cur) : '—'}</strong></td>
             <td class="num">${diffCell}</td>
-            <td class="num">${pctCell}</td>
             <td><span class="badge badge-${st.tone}">${escapeHtml(st.text)}</span></td>
           </tr>
         `;
       })
       .join('');
 
+    syncQuickBaseBar();
     renderBaseChips();
     renderPeriodAnalysis();
   }
@@ -2178,6 +2278,38 @@
     });
 
     $('btnSearchAll').addEventListener('click', runSearchAll);
+
+    // Quick Tour / Month / Date selectors inside the main comparison card
+    if ($('quickBaseTour')) {
+      $('quickBaseTour').addEventListener('change', (e) => {
+        const chosen = e.target.value;
+        if (!chosen) return;
+        appState.firms[0].url = chosen;
+        qFirm(0, '[data-k="url"]').value = chosen;
+        maybeAutoFillTermsFromUrl(chosen);
+        readFirm(0, false);
+      });
+    }
+    if ($('quickBaseMonth')) {
+      $('quickBaseMonth').addEventListener('change', (e) => {
+        const ym = e.target.value;
+        const base = appState.firms[0];
+        base.selectedMonth = ym;
+        selectedPeriodMonth = ym;
+        const idx = (base.offers || []).findIndex((o) => (o.date ? o.date.slice(0, 7) : 'other') === ym);
+        if (idx >= 0) {
+          selectFirmOfferByIndex(0, idx);
+        } else {
+          renderFirmPeriods(0);
+          renderAllSummaries();
+        }
+      });
+    }
+    if ($('quickBaseOffer')) {
+      $('quickBaseOffer').addEventListener('change', (e) => {
+        selectFirmOfferByIndex(0, Number(e.target.value));
+      });
+    }
     $('btnSave').addEventListener('click', saveCurrentToHistory);
     $('btnNew').addEventListener('click', resetNewAnalysis);
     $('btnExcel').addEventListener('click', downloadExcel);
